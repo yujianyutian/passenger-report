@@ -1,26 +1,29 @@
 # -*- coding: utf-8 -*-
-"""客运售票明细 -> 单页分析报表（HTML）。
+"""客运售票明细 -> 单页分析报表（HTML）v2。
 
-用法：
-    python build_report.py --input 售票明细.csv --output 报表.html --title "12月售票分析"
+在 v1 基础上扩展：
+  · 字段：新增性别、年龄、准驾车型、证件到期、车辆类型、座位、保险到期、
+          所属公司、班次号、乘车站点等（全部可选，有则用，无则隐藏）
+  · 分析：月度趋势、驾驶员多维业绩（张数/金额/班次/退票率）、车辆排行、
+          线路退票率表、保险到期预警（30/60/90 天）、扩展 KPI
+  · 容错：中英文表头、多编码、多分隔符、缺字段自动隐藏
 
-只依赖 Python 标准库，不需要安装第三方包；数据仅在本地处理，不上传。
+只依赖 Python 标准库；数据仅在本地处理，不上传。
 """
 import argparse
 import csv
 import io
 import json
 import os
-import sys
+import re
 import datetime
 from collections import OrderedDict, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = os.path.join(HERE, "..", "templates", "report.html")
+TEMPLATE = os.path.join(HERE, "..", "assets", "templates", "report.html")
 
-# 列名容错：中英文、常见别名均可识别
 COLUMN_ALIASES = {
-    "date": ["日期", "乘车日期", "发车日期", "date", "日期(date)"],
+    "date": ["日期", "乘车日期", "发车日期", "date"],
     "line": ["线路", "线路名称", "线路名", "班线", "line"],
     "tickets": ["售票张数", "售票数", "销量", "售票量", "tickets"],
     "amount": ["售票金额", "售票额", "金额", "amount", "营收"],
@@ -31,6 +34,15 @@ COLUMN_ALIASES = {
     "plate": ["车牌", "车牌号", "车辆", "plate"],
     "ticket_type": ["票种", "票类型", "ticket_type"],
     "company": ["所属公司", "机构", "分公司", "company"],
+    "driver_gender": ["性别", "driver_gender"],
+    "driver_age": ["年龄", "driver_age"],
+    "license_type": ["准驾车型", "驾照类型", "license_type"],
+    "license_expiry": ["证件到期", "从业资格证到期", "证件有效期", "license_expiry"],
+    "vehicle_type": ["车辆类型", "车型", "vehicle_type"],
+    "seats": ["座位", "座位数", "seats"],
+    "insurance_expiry": ["保险到期", "保险有效期", "insurance_expiry"],
+    "bus_no": ["班次号", "车次", "班次编号", "bus_no"],
+    "station": ["乘车站点", "上车站", "station"],
 }
 
 REQUIRED = ["date", "line", "tickets", "amount"]
@@ -38,11 +50,13 @@ LABELS = {
     "date": "日期", "line": "线路", "tickets": "售票张数", "amount": "售票金额",
     "refund_tickets": "退票张数", "refund_amount": "退票金额", "hour": "发车时间",
     "driver": "驾驶员", "plate": "车牌", "ticket_type": "票种", "company": "所属公司",
+    "driver_gender": "性别", "driver_age": "年龄", "license_type": "准驾车型",
+    "license_expiry": "证件到期", "vehicle_type": "车辆类型", "seats": "座位",
+    "insurance_expiry": "保险到期", "bus_no": "班次号", "station": "乘车站点",
 }
 
 
 def read_text(path):
-    """自动识别常见编码：UTF-8(含 BOM) / GBK。"""
     raw = open(path, "rb").read()
     for enc in ("utf-8-sig", "utf-8", "gb18030", "gbk"):
         try:
@@ -64,7 +78,6 @@ def norm_header(name):
 
 
 def map_columns(fields):
-    """把实际表头映射到标准字段。"""
     fields = [norm_header(f) for f in fields]
     mapping = {}
     for key, aliases in COLUMN_ALIASES.items():
@@ -82,7 +95,7 @@ def map_columns(fields):
 def to_number(v):
     if v is None:
         return 0.0
-    s = str(v).strip().replace(",", "").replace("￥", "").replace("¥", "").replace("元", "")
+    s = str(v).strip().replace(",", "").replace("￥", "").replace("元", "")
     if s in ("", "-", "—", "nan", "None", "null"):
         return 0.0
     try:
@@ -95,14 +108,9 @@ def norm_date(v):
     s = str(v).strip()
     if not s:
         return ""
-    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d", "%Y年%m月%d日", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S"):
-        try:
-            return datetime.datetime.strptime(s, fmt).strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-    # 兜底：截取前 10 位
-    if len(s) >= 10 and s[4] in "-/.":
-        return s[:10].replace("/", "-").replace(".", "-")
+    m = re.match(r"^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})", s)
+    if m:
+        return "%s-%02d-%02d" % (m.group(1), int(m.group(2)), int(m.group(3)))
     return s
 
 
@@ -110,8 +118,7 @@ def load_rows(path):
     text, enc = read_text(path)
     first_line = text.split("\n", 1)[0]
     delim = detect_delimiter(first_line)
-    reader = csv.reader(io.StringIO(text), delimiter=delim)
-    rows = list(reader)
+    rows = list(csv.reader(io.StringIO(text), delimiter=delim))
     if not rows:
         raise SystemExit("文件为空：%s" % path)
     header = rows[0]
@@ -137,15 +144,21 @@ def load_rows(path):
     return data, fields, mapping, enc
 
 
-def build_payload(data, title, source_name, limit=120, mapping=None):
-    by_day = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
-    by_line = defaultdict(float)
+def build_payload(data, title, source_name, limit=150):
+    by_day = defaultdict(lambda: [0.0, 0.0, 0.0])
+    by_month = defaultdict(lambda: [0.0, 0.0])
+    by_line = defaultdict(lambda: [0.0, 0.0, 0.0])   # 金额、退票张数、退票金额
+    by_line_t = defaultdict(float)
     by_hour = defaultdict(float)
-    by_driver = defaultdict(float)
+    by_driver = defaultdict(lambda: {"t": 0.0, "a": 0.0, "trips": set(), "rt": 0.0})
+    by_vehicle = defaultdict(lambda: [0.0, 0.0])
     by_type = defaultdict(float)
-    total_t = total_a = ref_t = ref_a = check_t = 0.0
+    total_t = total_a = ref_t = ref_a = 0.0
     has_refund = has_hour = has_driver = has_type = False
     dates = []
+    lines, drivers, vehicles, busnos = set(), set(), set(), set()
+    insur_upcoming = []   # (到期日, 车牌, 公司)
+    insur_seen = set()
 
     for rec in data:
         d = norm_date(rec.get("date"))
@@ -156,38 +169,120 @@ def build_payload(data, title, source_name, limit=120, mapping=None):
         total_a += a
         by_day[d][0] += t
         by_day[d][1] += a
-        by_line[line] += a
+        by_month[d[:7]][0] += t
+        by_month[d[:7]][1] += a
+        by_line[line][0] += a
+        by_line[line][1] += to_number(rec.get("refund_tickets"))
+        by_line[line][2] += to_number(rec.get("refund_amount"))
+        by_line_t[line] += t
         if d:
             dates.append(d)
+        lines.add(line)
+        bn = (rec.get("bus_no") or "").strip()
+        if bn:
+            busnos.add(bn)
         rt = rec.get("refund_tickets")
         ra = rec.get("refund_amount")
         if rt is not None or ra is not None:
             has_refund = True
             by_day[d][2] += to_number(rt)
-            by_day[d][3] += to_number(ra)
             ref_t += to_number(rt)
             ref_a += to_number(ra)
         hv = rec.get("hour")
         if hv:
             has_hour = True
             h = str(hv).strip()[:2]
-            hh = int(h) if h.isdigit() else None
-            if hh is not None:
-                by_hour[hh] += t
+            if h.isdigit():
+                by_hour[int(h)] += t
         dv = (rec.get("driver") or "").strip()
         if dv:
             has_driver = True
-            by_driver[dv] += a
+            drivers.add(dv)
+            by_driver[dv]["t"] += t
+            by_driver[dv]["a"] += a
+            bn = (rec.get("bus_no") or "").strip()
+            if bn:
+                by_driver[dv]["trips"].add(bn)
+            by_driver[dv]["rt"] += to_number(rec.get("refund_tickets"))
+        pv = (rec.get("plate") or "").strip()
+        if pv:
+            vehicles.add(pv)
+            by_vehicle[pv][0] += t
+            by_vehicle[pv][1] += a
         tv = (rec.get("ticket_type") or "").strip()
         if tv:
             has_type = True
             by_type[tv] += a
+        ie = (rec.get("insurance_expiry") or "").strip()
+        if ie and pv and pv not in insur_seen:
+            try:
+                dd = datetime.date(*[int(x) for x in norm_date(ie).split("-")])
+                insur_seen.add(pv)
+                insur_upcoming.append((dd, pv, (rec.get("company") or "-").strip()))
+            except Exception:
+                pass
 
     day_keys = sorted([d for d in by_day if d])
+    month_keys = sorted([m for m in by_month if m])
+    insur_upcoming.sort()
 
-    def top_pairs(dct, n=8):
-        pairs = sorted(dct.items(), key=lambda kv: kv[1], reverse=True)[:n]
-        return {"labels": [p[0] for p in pairs], "values": [round(p[1], 2) for p in pairs]}
+    # 驾驶员多维业绩
+    driver_list = []
+    if has_driver:
+        for name, v in sorted(by_driver.items(), key=lambda kv: kv[1]["a"], reverse=True)[:8]:
+            driver_list.append({
+                "name": name,
+                "tickets": round(v["t"], 0),
+                "amount": round(v["a"], 2),
+                "trips": len(v["trips"]) if v["trips"] else 0,
+                "refundRate": round(v["rt"] / v["t"] * 100, 2) if v["t"] else 0,
+            })
+
+    # 车辆排行
+    vehicle_top = []
+    if vehicles:
+        for pv, (t, a) in sorted(by_vehicle.items(), key=lambda kv: kv[1][1], reverse=True)[:6]:
+            vehicle_top.append({"plate": pv, "tickets": round(t, 0), "amount": round(a, 2)})
+
+    # 线路退票率表
+    line_refund = []
+    for line, (a, rt, ra) in sorted(by_line.items(), key=lambda kv: kv[1][0], reverse=True)[:8]:
+        lt = by_line_t.get(line, 0)
+        line_refund.append({
+            "line": line, "amount": round(a, 2), "tickets": round(lt, 0),
+            "refundTickets": round(rt, 0), "refundAmount": round(ra, 2),
+            "refundRate": round(rt / lt * 100, 2) if lt else 0,
+        })
+
+    # 保险到期预警（以数据最大日期为基准日）
+    ins_summary = None
+    if insur_upcoming:
+        base_s = max(dates) if dates else datetime.date.today().isoformat()
+        try:
+            base = datetime.date(*[int(x) for x in base_s.split("-")])
+        except Exception:
+            base = datetime.date.today()
+        ins30 = ins60 = ins90 = 0
+        for dd, pv, comp in insur_upcoming:
+            delta = (dd - base).days
+            if 0 <= delta <= 30:
+                ins30 += 1
+            elif 31 <= delta <= 60:
+                ins60 += 1
+            elif 61 <= delta <= 90:
+                ins90 += 1
+        ins_summary = {
+            "base": str(base), "n30": ins30, "n60": ins60, "n90": ins90,
+            "items": [{"date": str(dd), "plate": pv, "company": comp}
+                     for dd, pv, comp in insur_upcoming[:10]],
+        }
+
+    preview_keys_all = ["date", "line", "hour", "ticket_type", "tickets", "amount",
+                        "refund_tickets", "refund_amount", "driver", "plate",
+                        "company", "license_type", "vehicle_type", "insurance_expiry",
+                        "bus_no", "station"]
+    keyset = set(data[0].keys()) if data else set()
+    preview_keys = [k for k in preview_keys_all if k in keyset]
 
     payload = OrderedDict()
     payload["title"] = title
@@ -202,6 +297,10 @@ def build_payload(data, title, source_name, limit=120, mapping=None):
         ("refundAmount", round(ref_a, 2)),
         ("avgPrice", round(total_a / total_t, 2) if total_t else 0),
         ("refundRate", round(ref_t / total_t * 100, 2) if total_t else 0),
+        ("lines", len(lines)),
+        ("trips", len(busnos) if busnos else len(data)),
+        ("drivers", len(drivers)),
+        ("vehicles", len(vehicles)),
     ])
     payload["hasRefund"] = has_refund
     payload["daily"] = {
@@ -210,7 +309,24 @@ def build_payload(data, title, source_name, limit=120, mapping=None):
         "amount": [round(by_day[d][1], 2) for d in day_keys],
         "refund": [round(by_day[d][2], 0) for d in day_keys],
     }
-    payload["lineTop"] = top_pairs(by_line, 10)
+    payload["monthly"] = {
+        "labels": month_keys,
+        "tickets": [round(by_month[m][0], 0) for m in month_keys],
+        "amount": [round(by_month[m][1], 2) for m in month_keys],
+    }
+    line_sorted = sorted(by_line.items(), key=lambda kv: kv[1][0], reverse=True)[:10]
+    payload["lineTop"] = {
+        "labels": [p[0] for p in line_sorted],
+        "values": [round(p[1][0], 2) for p in line_sorted],
+    }
+    payload["lineRefund"] = line_refund
+    payload["driverTop"] = driver_list if driver_list else None
+    payload["vehicleTop"] = vehicle_top if vehicle_top else None
+    type_sorted = sorted(by_type.items(), key=lambda kv: kv[1], reverse=True)[:6] if has_type else []
+    payload["typeShare"] = {
+        "labels": [p[0] for p in type_sorted],
+        "values": [round(p[1], 2) for p in type_sorted],
+    } if has_type else None
     payload["hourDist"] = None
     if has_hour:
         hours = sorted(by_hour.keys())
@@ -218,19 +334,12 @@ def build_payload(data, title, source_name, limit=120, mapping=None):
             "labels": ["%d时" % h for h in hours],
             "values": [round(by_hour[h], 0) for h in hours],
         }
-    payload["driverTop"] = top_pairs(by_driver, 8) if has_driver else None
-    payload["typeShare"] = top_pairs(by_type, 6) if has_type else None
-
-    # 明细预览：只保留源文件实际存在的列
-    preview_keys_all = ["date", "line", "hour", "ticket_type", "tickets", "amount",
-                        "refund_tickets", "refund_amount", "driver", "plate"]
-    mapping = mapping or {k: 0 for k in preview_keys_all}
-    preview_keys = [k for k in preview_keys_all if k in mapping]
-    preview_cols = [LABELS.get(k, k) for k in preview_keys]
-    rows = []
-    for rec in data[:limit]:
-        rows.append([str(rec.get(k, "") or "") for k in preview_keys])
-    payload["preview"] = {"cols": preview_cols, "rows": rows, "limit": limit, "total": len(data)}
+    payload["insurance"] = ins_summary
+    payload["preview"] = {
+        "cols": [LABELS.get(k, k) for k in preview_keys],
+        "rows": [[str(rec.get(k, "") or "") for k in preview_keys] for rec in data[:limit]],
+        "limit": limit, "total": len(data),
+    }
     return payload
 
 
@@ -238,28 +347,25 @@ def render(payload, template_path):
     with open(template_path, "r", encoding="utf-8") as f:
         tpl = f.read()
     data_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    html = (tpl.replace("{{TITLE}}", payload["title"])
+    return (tpl.replace("{{TITLE}}", payload["title"])
                .replace("{{DATA}}", data_json)
                .replace("{{GENERATED}}", payload["generated"]))
-    return html
 
 
 def main():
-    ap = argparse.ArgumentParser(description="把客运售票明细 CSV 生成单页分析报表（HTML）")
-    ap.add_argument("--input", required=True, help="输入 CSV 路径（UTF-8 或 GBK）")
+    ap = argparse.ArgumentParser(description="把客运售票明细 CSV 生成单页分析报表（HTML）v2")
+    ap.add_argument("--input", required=True, help="输入 CSV 路径")
     ap.add_argument("--output", default="报表.html", help="输出 HTML 路径")
     ap.add_argument("--title", default="", help="报表标题，默认取文件名")
-    ap.add_argument("--limit", type=int, default=120, help="明细预览行数，默认 120")
+    ap.add_argument("--limit", type=int, default=150, help="明细预览行数，默认 150")
     args = ap.parse_args()
-
     if not os.path.exists(args.input):
         raise SystemExit("找不到输入文件：%s" % args.input)
 
     data, fields, mapping, enc = load_rows(args.input)
     title = args.title or os.path.splitext(os.path.basename(args.input))[0] + " 分析报表"
-    payload = build_payload(data, title, os.path.basename(args.input), args.limit, mapping)
+    payload = build_payload(data, title, os.path.basename(args.input), args.limit)
     html = render(payload, TEMPLATE)
-
     out = args.output
     os.makedirs(os.path.dirname(os.path.abspath(out)) or ".", exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
@@ -267,11 +373,13 @@ def main():
 
     k = payload["kpis"]
     print("已完成：%s" % os.path.abspath(out))
-    print("识别编码：%s；数据行：%d；日期范围：%s ~ %s" % (
-        enc, payload["rowCount"], payload["dateRange"][0] or "-", payload["dateRange"][1] or "-"))
-    print("售票：%.0f 张 / %.2f 元；退票：%.0f 张 / %.2f 元；客单价 %.2f 元" % (
+    print("编码 %s；数据行 %d；%s ~ %s" % (enc, payload["rowCount"], payload["dateRange"][0] or "-", payload["dateRange"][1] or "-"))
+    print("售票 %.0f 张 / %.2f 元；退票 %.0f 张 / %.2f 元；客单价 %.2f 元" % (
         k["tickets"], k["amount"], k["refundTickets"], k["refundAmount"], k["avgPrice"]))
-    print("已用列：%s" % "、".join("%s←%s" % (LABELS[k2], fields[v]) for k2, v in mapping.items()))
+    print("线路 %d｜班次 %d｜驾驶员 %d｜车辆 %d" % (k["lines"], k["trips"], k["drivers"], k["vehicles"]))
+    if payload.get("insurance"):
+        print("保险到期：30 天内 %d｜60 天内 %d｜90 天内 %d（基准 %s）" % (
+            payload["insurance"]["n30"], payload["insurance"]["n60"], payload["insurance"]["n90"], payload["insurance"]["base"]))
 
 
 if __name__ == "__main__":

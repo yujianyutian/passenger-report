@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{TITLE}}</title>
+<style>
+  :root{
+    --blue:#1b6fb8; --blue-2:#2f8fd8; --ink:#22313f; --muted:#7c8894;
+    --line:#e6ebf1; --bg:#f4f6f9; --card:#fff; --amber:#e08a2e; --green:#2f9a5b; --red:#d3492f;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+    background:var(--bg);color:var(--ink);font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased;}
+  .page{max-width:1240px;margin:0 auto;padding:26px 22px 60px;}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:18px;}
+  .head h1{font-size:24px;font-weight:600;letter-spacing:.02em;line-height:1.35;}
+  .head .sub{margin-top:6px;font-size:12.5px;color:var(--muted);}
+  .head .sub b{color:#4a5a6a;font-weight:600;}
+  .head .acts{display:flex;gap:8px;}
+  .head button{height:32px;padding:0 14px;border-radius:3px;border:1px solid #d7dee6;background:#fff;color:#4a5a6a;
+    font-size:13px;cursor:pointer;font-family:inherit;transition:all .18s;}
+  .head button:hover{border-color:var(--blue);color:var(--blue);}
+  .head button.primary{background:var(--blue);border-color:var(--blue);color:#fff;}
+  .head button.primary:hover{background:#15609e;color:#fff;}
+
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px;}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:13px 16px;position:relative;overflow:hidden;}
+  .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue-2);opacity:.85;}
+  .kpi b{display:block;font-size:21px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+  .kpi b small{font-size:12px;color:#93a1ae;font-weight:400;margin-left:3px;}
+  .kpi span{display:block;margin-top:4px;font-size:12.5px;color:var(--muted);}
+  .kpi.warn::before{background:var(--amber);} .kpi.warn b{color:var(--amber);}
+  .kpi.bad::before{background:var(--red);} .kpi.bad b{color:var(--red);}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:4px;margin-bottom:14px;}
+  .card-h{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid #f1f4f8;gap:12px;}
+  .card-h h2{font-size:14.5px;font-weight:600;}
+  .card-h .note{font-size:12px;color:var(--muted);}
+  .card-b{padding:16px;}
+  .grid-2{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;}
+  .grid-2b{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+
+  .trend{position:relative;height:250px;}
+  canvas{display:block;width:100%;height:100%;}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);}
+  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px;}
+
+  .hbars{display:flex;flex-direction:column;gap:9px;}
+  .hbar{display:grid;grid-template-columns:104px 1fr 86px;align-items:center;gap:10px;font-size:12.5px;}
+  .hbar .nm{color:#4a5a6a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .hbar .track{height:9px;background:#f0f3f7;border-radius:5px;overflow:hidden;}
+  .hbar .fill{height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#69b3e4,#2f8fd8);transition:width .9s cubic-bezier(.2,.8,.2,1);}
+  .hbar .val{text-align:right;color:#3d4c5b;font-variant-numeric:tabular-nums;}
+
+  .cols{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:8px;}
+  .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;}
+  .col .bar{width:100%;max-width:34px;background:linear-gradient(180deg,#8fc9ee,#3a9ade);border-radius:2px 2px 0 0;height:0;transition:height .8s cubic-bezier(.2,.8,.2,1);}
+  .col .lb{font-size:10.5px;color:#93a1ae;white-space:nowrap;}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  thead th{background:#fafbfd;color:#5b6673;font-weight:600;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap;}
+  tbody td{padding:8px 12px;border-bottom:1px solid #f4f6f9;color:#3c4652;white-space:nowrap;}
+  tbody tr:hover{background:#f7fbff;}
+  .mini-table td,.mini-table th{padding:6px 10px;font-size:12px;}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:2px;line-height:18px;}
+  .tag.o{background:#fdf1e3;color:#c9761f;} .tag.r{background:#fdecea;color:#d1432f;} .tag.g{background:#e9f7ee;color:#2b9a53;}
+
+  .ins-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+  .ins{border:1px solid var(--line);border-radius:4px;padding:12px 14px;text-align:center;}
+  .ins b{display:block;font-size:24px;font-weight:700;}
+  .ins span{font-size:12px;color:var(--muted);}
+  .ins.d30 b{color:var(--red);} .ins.d60 b{color:var(--amber);} .ins.d90 b{color:#4a5a6a;}
+
+  .search{height:30px;border:1px solid #d7dee6;border-radius:3px;padding:0 10px;font-size:13px;width:200px;font-family:inherit;}
+  .search:focus{outline:none;border-color:var(--blue);}
+  .table-wrap{overflow:auto;max-height:420px;}
+  .foot{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);color:#96a2ae;font-size:12px;line-height:2;}
+  .foot code{background:#eef2f7;border-radius:3px;padding:1px 6px;font-family:Consolas,"Courier New",monospace;color:#4a5a6a;}
+  .tip-muted{color:#aab4bf;font-size:11.5px;}
+
+  @media (max-width:1100px){
+    .kpis{grid-template-columns:repeat(3,1fr);}
+    .grid-2,.grid-2b{grid-template-columns:1fr;}
+  }
+  @media (max-width:640px){
+    .kpis{grid-template-columns:repeat(2,1fr);}
+    .page{padding:18px 14px 40px;}
+    .head h1{font-size:20px;}
+    .hbar{grid-template-columns:78px 1fr 70px;}
+    .ins-grid{grid-template-columns:1fr;}
+  }
+  @media print{
+    body{background:#fff;}
+    .head .acts,.search{display:none;}
+    .card{break-inside:avoid;border-color:#dfe5ec;}
+    .table-wrap{max-height:none;overflow:visible;}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="head">
+    <div>
+      <h1 id="title">{{TITLE}}</h1>
+      <div class="sub">
+        数据来源 <b id="src">-</b> ﾷ
+        数据行数 <b id="rows">-</b> ·
+        日期范围 <b id="range">-</b> ·
+        生成时间 <b>{{GENERATED}}</b>
+      </div>
+    </div>
+    <div class="acts">
+      <button onclick="window.print()">打印 / 存 PDF</button>
+      <button class="primary" onclick="downloadSummary()">导出汇总 CSV</button>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <div class="card-h">
+      <h2>每日售票趋势</h2>
+      <div class="legend" id="trendLegend"></div>
+    </div>
+    <div class="card-b"><div class="trend"><canvas id="trendCv"></canvas></div></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-h"><h2>线路售票金额排行</h2><span class="note">前 10 名，单位：元</span></div>
+      <div class="card-b"><div class="hbars" id="lineBars"></div></div>
+    </div>
+    <div class="card" id="lineRefundCard">
+      <div class="card-h"><h2>线路退票率</h2><span class="note">按售票金额排序</span></div>
+      <div class="card-b">
+        <table class="mini-table">
+          <thead><tr><th>线路</th><th>售票</th><th>退票</th><th>退票率</th></tr></thead>
+          <tbody id="lineRefundBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2b">
+    <div class="card" id="driverCard">
+      <div class="card-h"><h2>驾驶员业绩</h2><span class="note">金额 TOP 8，含班次与退票率</span></div>
+      <div class="card-b">
+        <table class="mini-table">
+          <thead><tr><th>驾驶员</th><th>售票</th><th>金额</th><th>班次</th><th>退票率</th></tr></thead>
+          <tbody id="driverBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card" id="vehicleCard">
+      <div class="card-h"><h2>车辆售票金额</h2><span class="note">TOP 6，单位：元</span></div>
+      <div class="card-b"><div class="hbars" id="vehicleBars"></div></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card" id="hourCard">
+      <div class="card-h"><h2>发车时段售票分布</h2><span class="note">单位：张</span></div>
+      <div class="card-b"><div class="cols" id="hourCols"></div></div>
+    </div>
+    <div class="card" id="monthlyCard">
+      <div class="card-h"><h2>月度售票趋势</h2><span class="note">单位：张</span></div>
+      <div class="card-b"><div class="trend" style="height:200px;"><canvas id="monthlyCv"></canvas></div></div>
+    </div>
+  </div>
+
+  <div class="card" id="insuranceCard" style="display:none">
+    <div class="card-h"><h2>保险到期预警</h2><span class="note">以数据最新日期为基准日</span></div>
+    <div class="card-b">
+      <div class="ins-grid" id="insGrid"></div>
+      <table class="mini-table" style="margin-top:14px">
+        <thead><tr><th>到期日期</th><th>车牌</th><th>所属公司</th></tr></thead>
+        <tbody id="insBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <h2>明细预览</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="note" id="previewNote"></span>
+        <input class="search" id="search" placeholder="搜索线路 / 驾驶员 / 车牌">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table>
+    </div>
+  </div>
+
+  <div class="foot">
+    本报表由本地脚本生成，数据未上传到任何服务器；如需复现，运行
+    <code>python scripts/build_report.py --input 你的明细.csv --output 报表.html</code>。
+    <div class="tip-muted">数值按输入文件原样汇总；若源数据含重复行或跨机构合并，请先核对口径。</div>
+  </div>
+</div>
+
+<script>
+const D = {{DATA}};
+const fmt = (n, d = 0) => Number(n).toLocaleString('zh-CN', {minimumFractionDigits: d, maximumFractionDigits: d});
+const money = n => fmt(n, 2);
+
+document.getElementById('src').textContent = D.source;
+document.getElementById('rows').textContent = fmt(D.rowCount) + ' 行';
+document.getElementById('range').textContent = D.dateRange[0] ? D.dateRange[0] + ' ~ ' + D.dateRange[1] : '未识别到日期列';
+
+/* KPI */
+const k = D.kpis;
+const kpiDefs = [
+  {v: fmt(k.tickets), u:'张', l:'售票张数'},
+  {v: money(k.amount), u:'元', l:'售票金额'},
+  {v: fmt(k.refundTickets), u:'张', l:'退票张数'},
+  {v: money(k.refundAmount), u:'元', l:'退票金额'},
+  {v: money(k.avgPrice), u:'元', l:'客单价'},
+  {v: fmt(k.refundRate, 2), u:'%', l:'退票率', warn: k.refundRate > 8},
+  {v: fmt(k.lines), u:'条', l:'在营线路'},
+  {v: fmt(k.trips), u:'班', l:'班次数'},
+  {v: fmt(k.drivers), u:'人', l:'驾驶员数'},
+  {v: fmt(k.vehicles), u:'辆', l:'车辆数'}
+];
+document.getElementById('kpis').innerHTML = kpiDefs.map(it =>
+  '<div class="kpi' + (it.warn ? ' warn' : '') + '"><b>' + it.v + '<small>' + it.u + '</small></b><span>' + it.l + '</span></div>'
+).join('');
+
+/* 横条 */
+function renderHBars(el, data, isMoney){
+  if (!data || !data.labels.length){ el.innerHTML = '<div class="tip-muted">源数据没有对应字段，已跳过该图。</div>'; return; }
+  const max = Math.max.apply(null, data.values) || 1;
+  el.innerHTML = data.labels.map((lb, i) => {
+    const pct = Math.max(2, data.values[i] / max * 100);
+    const val = isMoney ? money(data.values[i]) : fmt(data.values[i]);
+    return '<div class="hbar"><span class="nm" title="' + lb + '">' + lb + '</span>' +
+      '<div class="track"><div class="fill" data-pct="' + pct + '"></div></div>' +
+      '<span class="val">' + val + '</span></div>';
+  }).join('');
+  requestAnimationFrame(() => el.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.pct + '%'));
+}
+renderHBars(document.getElementById('lineBars'), D.lineTop, true);
+renderHBars(document.getElementById('vehicleBars'), D.vehicleTop ? {labels: D.vehicleTop.map(x=>x.plate), values: D.vehicleTop.map(x=>x.amount)} : null, true);
+
+/* 线路退票率 */
+(function(){
+  const body = document.getElementById('lineRefundBody');
+  if (!D.lineRefund || !D.lineRefund.length){ document.getElementById('lineRefundCard').style.display = 'none'; return; }
+  body.innerHTML = D.lineRefund.map(r =>
+    '<tr><td>' + r.line + '</td><td>' + fmt(r.tickets) + '</td><td>' + fmt(r.refundTickets) + '</td>' +
+    '<td><span class="tag ' + (r.refundRate > 8 ? 'r' : (r.refundRate > 5 ? 'o' : 'g')) + '">' + fmt(r.refundRate, 1) + '%</span></td></tr>'
+  ).join('');
+})();
+
+/* 驾驶员业绩 */
+(function(){
+  const body = document.getElementById('driverBody');
+  if (!D.driverTop || !D.driverTop.length){ document.getElementById('driverCard').style.display = 'none'; return; }
+  body.innerHTML = D.driverTop.map(d =>
+    '<tr><td>' + d.name + '</td><td>' + fmt(d.tickets) + '</td><td>' + money(d.amount) + '</td>' +
+    '<td>' + fmt(d.trips) + '</td><td><span class="tag ' + (d.refundRate > 8 ? 'r' : 'g') + '">' + fmt(d.refundRate, 1) + '%</span></td></tr>'
+  ).join('');
+})();
+
+/* 时段 */
+(function(){
+  const el = document.getElementById('hourCols');
+  if (!D.hourDist){ document.getElementById('hourCard').style.display = 'none'; return; }
+  const max = Math.max.apply(null, D.hourDist.values) || 1;
+  el.innerHTML = D.hourDist.labels.map((lb, i) =>
+    '<div class="col"><div class="bar" data-h="' + Math.max(2, D.hourDist.values[i] / max * 100) + '"></div><span class="lb">' + lb + '</span></div>'
+  ).join('');
+  requestAnimationFrame(() => el.querySelectorAll('.bar').forEach(b => b.style.height = b.dataset.h + '%'));
+})();
+
+/* 月度趋势 */
+(function(){
+  const cv = document.getElementById('monthlyCv');
+  if (!D.monthly || !D.monthly.labels.length){ document.getElementById('monthlyCard').style.display = 'none'; return; }
+  drawSimpleLine(cv, D.monthly.labels, D.monthly.tickets, '#5ec0c0');
+})();
+
+/* 保险到期 */
+(function(){
+  const ins = D.insurance;
+  if (!ins){ document.getElementById('insuranceCard').style.display = 'none'; return; }
+  document.getElementById('insuranceCard').style.display = '';
+  document.getElementById('insGrid').innerHTML =
+    '<div class="ins d30"><b>' + ins.n30 + '</b><span>30 天内到期</span></div>' +
+    '<div class="ins d60"><b>' + ins.n60 + '</b><span>31–60 天到期</span></div>' +
+    '<div class="ins d90"><b>' + ins.n90 + '</b><span>61–90 天到期</span></div>';
+  document.getElementById('insBody').innerHTML = ins.items.map(it =>
+    '<tr><td>' + it.date + '</td><td>' + it.plate + '</td><td>' + it.company + '</td></tr>'
+  ).join('');
+})();
+
+/* 明细表 */
+(function(){
+  const cols = D.preview.cols;
+  document.getElementById('thead').innerHTML = cols.map(c => '<th>' + c + '</th>').join('');
+  document.getElementById('previewNote').textContent = '展示前 ' + D.preview.limit + ' 行 / 共 ' + D.preview.total + ' 行';
+  function draw(keyword){
+    const kw = (keyword || '').trim().toLowerCase();
+    const rows = D.preview.rows.filter(r => !kw || r.join(' ').toLowerCase().includes(kw));
+    document.getElementById('tbody').innerHTML = rows.map(r =>
+      '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>'
+    ).join('') || '<tr><td colspan="' + cols.length + '" class="tip-muted" style="padding:18px">没有匹配的记录</td></tr>';
+  }
+  draw('');
+  document.getElementById('search').addEventListener('input', e => draw(e.target.value));
+})();
+
+/* 折线（canvas 手写） */
+function niceMax(v){
+  if (v <= 0) return 10;
+  const mag = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / mag;
+  let step = 10;
+  [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8].some(s => { if (n <= s){ step = s; return true; } return false; });
+  return step * mag;
+}
+function drawSimpleLine(cv, labels, values, color){
+  const hasRefund = false;
+  const d = {labels: labels, tickets: values, refund: []};
+  drawTrendCore(cv, d, color, false);
+}
+function drawTrendCore(cv, d, color, hasRefund){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = {l: 52, r: hasRefund ? 44 : 16, t: 16, b: 34};
+  const left = pad.l, right = w - pad.r, top = pad.t, bottom = h - pad.b;
+  const n = d.labels.length || 1;
+  const maxV = niceMax(Math.max.apply(null, d.tickets) * 1.15 || 10);
+  const maxR = niceMax(Math.max.apply(null, d.refund) * 1.25 || 10);
+
+  ctx.font = '11px -apple-system,"Microsoft YaHei",sans-serif';
+  for (let i = 0; i <= 4; i++){
+    const y = bottom - (bottom - top) * i / 4;
+    ctx.strokeStyle = i === 0 ? '#e3e9f0' : '#f2f5f9';
+    ctx.beginPath(); ctx.moveTo(left, Math.round(y) + .5); ctx.lineTo(right, Math.round(y) + .5); ctx.stroke();
+    ctx.fillStyle = '#9aa3ad'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(fmt(maxV * i / 4), left - 8, y);
+    if (hasRefund){ ctx.textAlign = 'left'; ctx.fillStyle = '#c99a5f'; ctx.fillText(fmt(maxR * i / 4), right + 8, y); }
+  }
+
+  const xAt = i => left + (right - left) * (n === 1 ? .5 : i / (n - 1));
+  const yAt = (v, mx) => bottom - (bottom - top) * (v / mx);
+
+  const every = Math.ceil(n / Math.max(5, Math.floor(w / 80)));
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#9aa3ad';
+  d.labels.forEach((lb, i) => {
+    if (i % every !== 0 && i !== n - 1) return;
+    ctx.fillText(String(lb).slice(5), xAt(i), bottom + 9);
+  });
+
+  const grad = ctx.createLinearGradient(0, top, 0, bottom);
+  grad.addColorStop(0, 'rgba(47,143,216,.28)');
+  grad.addColorStop(1, 'rgba(47,143,216,.02)');
+  ctx.beginPath();
+  ctx.moveTo(xAt(0), bottom);
+  d.tickets.forEach((v, i) => ctx.lineTo(xAt(i), yAt(v, maxV)));
+  ctx.lineTo(xAt(n - 1), bottom);
+  ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+
+  ctx.beginPath();
+  d.tickets.forEach((v, i) => i ? ctx.lineTo(xAt(i), yAt(v, maxV)) : ctx.moveTo(xAt(i), yAt(v, maxV)));
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+
+  d.tickets.forEach((v, i) => {
+    ctx.beginPath(); ctx.arc(xAt(i), yAt(v, maxV), 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
+  });
+
+  if (hasRefund){
+    ctx.beginPath();
+    d.refund.forEach((v, i) => i ? ctx.lineTo(xAt(i), yAt(v, maxR)) : ctx.moveTo(xAt(i), yAt(v, maxR)));
+    ctx.strokeStyle = '#e08a2e'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  cv.onmousemove = function(e){
+    const rect = cv.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    let idx = Math.round((mx - left) / ((right - left) / Math.max(n - 1, 1)));
+    idx = Math.min(Math.max(idx, 0), n - 1);
+    showTip(e.clientX, e.clientY, d.labels[idx] + '<br>售票 ' + fmt(d.tickets[idx]) + ' 张' + (hasRefund ? '<br>退票 ' + fmt(d.refund[idx]) + ' 张' : ''));
+  };
+  cv.onmouseleave = hideTip;
+}
+
+(function(){
+  const cv = document.getElementById('trendCv');
+  const d = D.daily;
+  const hasRefund = D.hasRefund && d.refund.some(v => v > 0);
+  document.getElementById('trendLegend').innerHTML =
+    '<span><i style="background:#2f8fd8"></i>售票张数</span>' +
+    (hasRefund ? '<span><i style="background:#e08a2e"></i>退票张数</span>' : '');
+  drawTrendCore(cv, d, '#2f8fd8', hasRefund);
+})();
+
+window.addEventListener('resize', () => {
+  const a = document.getElementById('trendCv');
+  if (D.daily && D.daily.labels.length){
+    const hasRefund = D.hasRefund && D.daily.refund.some(v => v > 0);
+    drawTrendCore(a, D.daily, '#2f8fd8', hasRefund);
+  }
+  const b = document.getElementById('monthlyCv');
+  if (D.monthly && D.monthly.labels.length) drawSimpleLine(b, D.monthly.labels, D.monthly.tickets, '#5ec0c0');
+});
+
+/* 提示层 */
+const tipEl = document.createElement('div');
+tipEl.style.cssText = 'position:fixed;z-index:99;pointer-events:none;background:rgba(30,42,54,.92);color:#fff;' +
+  'font-size:12px;padding:6px 9px;border-radius:3px;line-height:1.6;opacity:0;transition:opacity .15s;white-space:nowrap;';
+document.body.appendChild(tipEl);
+function showTip(x, y, html){ tipEl.innerHTML = html; tipEl.style.left = (x + 14) + 'px'; tipEl.style.top = (y - 8) + 'px'; tipEl.style.opacity = 1; }
+function hideTip(){ tipEl.style.opacity = 0; }
+
+/* 导出汇总 */
+function downloadSummary(){
+  const k = D.kpis;
+  const rows = [
+    ['指标', '数值'],
+    ['售票张数', k.tickets], ['售票金额', k.amount], ['退票张数', k.refundTickets],
+    ['退票金额', k.refundAmount], ['客单价', k.avgPrice], ['退票率(%)', k.refundRate],
+    ['在营线路', k.lines], ['班次数', k.trips], ['驾驶员数', k.drivers], ['车辆数', k.vehicles], [],
+    ['日期', '售票张数', '售票金额'],
+  ];
+  D.daily.labels.forEach((lb, i) => rows.push([lb, D.daily.tickets[i], D.daily.amount[i]]));
+  if (D.driverTop) rows.push([], ['驾驶员', '售票张数', '售票金额', '班次数', '退票率(%)']);
+  D.driverTop.forEach(d => rows.push([d.name, d.tickets, d.amount, d.trips, d.refundRate]));
+  const csv = rows.map(r => r.map(c => {
+    const s = String(c === undefined ? '' : c);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }).join(',')).join('\n');
+  const blob = new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = D.title + '_汇总.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+</script>
+</body>
+</html>
