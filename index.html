@@ -140,6 +140,7 @@
     <div class="acts">
       <button id="btnFile">换一份数据</button>
       <button id="btnSample">看示例数据</button>
+      <button id="btnSampleBig">看 6000 行示例</button>
       <button id="btnPrint" disabled>打印 / 存 PDF</button>
       <button id="btnCsv" disabled>导出汇总 CSV</button>
     </div>
@@ -664,17 +665,25 @@ drop.addEventListener('drop', async e => {
 });
 
 document.getElementById('btnSample').addEventListener('click', async () => {
+  await loadSample('samples/售票明细_示例.csv');
+});
+
+document.getElementById('btnSampleBig').addEventListener('click', async () => {
+  await loadSample('samples/售票明细_大数据_6000条.csv');
+});
+
+async function loadSample(path){
   try {
-    const res = await fetch('samples/售票明细_示例.csv');
+    const res = await fetch(path);
     if (!res.ok) throw new Error('示例文件不存在，请确认 samples 目录已随项目一起部署。');
     const text = await res.text();
-    handleText(text, '售票明细_示例.csv');
+    handleText(text, path.split('/').pop());
   } catch (e){
     const box = document.getElementById('err');
     box.textContent = '加载示例失败：' + e.message;
     box.style.display = '';
   }
-});
+}
 
 document.getElementById('btnPrint').addEventListener('click', () => window.print());
 
