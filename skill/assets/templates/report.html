@@ -24,10 +24,10 @@
   .head button.primary{background:var(--blue);border-color:var(--blue);color:#fff;}
   .head button.primary:hover{background:#15609e;color:#fff;}
 
-  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px;}
-  .kpi{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:13px 16px;position:relative;overflow:hidden;}
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px;}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:12px 14px;position:relative;overflow:hidden;}
   .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue-2);opacity:.85;}
-  .kpi b{display:block;font-size:21px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+  .kpi b{display:block;font-size:19px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
   .kpi b small{font-size:12px;color:#93a1ae;font-weight:400;margin-left:3px;}
   .kpi span{display:block;margin-top:4px;font-size:12.5px;color:var(--muted);}
   .kpi.warn::before{background:var(--amber);} .kpi.warn b{color:var(--amber);}
@@ -66,9 +66,9 @@
   .tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:2px;line-height:18px;}
   .tag.o{background:#fdf1e3;color:#c9761f;} .tag.r{background:#fdecea;color:#d1432f;} .tag.g{background:#e9f7ee;color:#2b9a53;}
 
-  .ins-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+  .ins-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;}
   .ins{border:1px solid var(--line);border-radius:4px;padding:12px 14px;text-align:center;}
-  .ins b{display:block;font-size:24px;font-weight:700;}
+  .ins b{display:block;font-size:23px;font-weight:700;}
   .ins span{font-size:12px;color:var(--muted);}
   .ins.d30 b{color:var(--red);} .ins.d60 b{color:var(--amber);} .ins.d90 b{color:#4a5a6a;}
 
@@ -148,7 +148,7 @@
       <div class="card-h"><h2>驾驶员业绩</h2><span class="note">金额 TOP 8，含班次与退票率</span></div>
       <div class="card-b">
         <table class="mini-table">
-          <thead><tr><th>驾驶员</th><th>售票</th><th>金额</th><th>班次</th><th>退票率</th></tr></thead>
+          <thead><tr><th>驾驶员</th><th>年龄</th><th>准驾</th><th>售票</th><th>金额</th><th>班次</th><th>退票率</th></tr></thead>
           <tbody id="driverBody"></tbody>
         </table>
       </div>
@@ -171,11 +171,11 @@
   </div>
 
   <div class="card" id="insuranceCard" style="display:none">
-    <div class="card-h"><h2>保险到期预警</h2><span class="note">以数据最新日期为基准日</span></div>
+    <div class="card-h"><h2>车辆保险台账</h2><span class="note">以数据最新日期为基准日，按车辆去重</span></div>
     <div class="card-b">
       <div class="ins-grid" id="insGrid"></div>
       <table class="mini-table" style="margin-top:14px">
-        <thead><tr><th>到期日期</th><th>车牌</th><th>所属公司</th></tr></thead>
+        <thead><tr><th>车牌</th><th>所属公司</th><th>车型</th><th>状态</th><th>保费（元）</th><th>保险到期</th><th>承保公司</th></tr></thead>
         <tbody id="insBody"></tbody>
       </table>
     </div>
@@ -222,7 +222,9 @@ const kpiDefs = [
   {v: fmt(k.lines), u:'条', l:'在营线路'},
   {v: fmt(k.trips), u:'班', l:'班次数'},
   {v: fmt(k.drivers), u:'人', l:'驾驶员数'},
-  {v: fmt(k.vehicles), u:'辆', l:'车辆数'}
+  {v: fmt(k.vehicles), u:'辆', l:'车辆数'},
+  {v: fmt(k.insuredVehicles), u:'辆', l:'在保车辆'},
+  {v: money(k.insurancePremium), u:'元', l:'保费合计'}
 ];
 document.getElementById('kpis').innerHTML = kpiDefs.map(it =>
   '<div class="kpi' + (it.warn ? ' warn' : '') + '"><b>' + it.v + '<small>' + it.u + '</small></b><span>' + it.l + '</span></div>'
@@ -259,7 +261,7 @@ renderHBars(document.getElementById('vehicleBars'), D.vehicleTop ? {labels: D.ve
   const body = document.getElementById('driverBody');
   if (!D.driverTop || !D.driverTop.length){ document.getElementById('driverCard').style.display = 'none'; return; }
   body.innerHTML = D.driverTop.map(d =>
-    '<tr><td>' + d.name + '</td><td>' + fmt(d.tickets) + '</td><td>' + money(d.amount) + '</td>' +
+    '<tr><td>' + d.name + '</td><td>' + (d.age || '-') + '</td><td>' + (d.lic || '-') + '</td><td>' + fmt(d.tickets) + '</td><td>' + money(d.amount) + '</td>' +
     '<td>' + fmt(d.trips) + '</td><td><span class="tag ' + (d.refundRate > 8 ? 'r' : 'g') + '">' + fmt(d.refundRate, 1) + '%</span></td></tr>'
   ).join('');
 })();
@@ -286,14 +288,18 @@ renderHBars(document.getElementById('vehicleBars'), D.vehicleTop ? {labels: D.ve
 (function(){
   const ins = D.insurance;
   if (!ins){ document.getElementById('insuranceCard').style.display = 'none'; return; }
-  document.getElementById('insuranceCard').style.display = '';
-  document.getElementById('insGrid').innerHTML =
-    '<div class="ins d30"><b>' + ins.n30 + '</b><span>30 天内到期</span></div>' +
-    '<div class="ins d60"><b>' + ins.n60 + '</b><span>31–60 天到期</span></div>' +
-    '<div class="ins d90"><b>' + ins.n90 + '</b><span>61–90 天到期</span></div>';
-  document.getElementById('insBody').innerHTML = ins.items.map(it =>
-    '<tr><td>' + it.date + '</td><td>' + it.plate + '</td><td>' + it.company + '</td></tr>'
-  ).join('');
+    document.getElementById('insuranceCard').style.display = '';
+    document.getElementById('insGrid').innerHTML =
+      '<div class="ins d30"><b>' + ins.insured + '<small style="font-size:12px"> 辆</small></b><span>在保（占比 ' + ins.insuredRate + '%）</span></div>' +
+      '<div class="ins d60"><b>' + ins.expiring + '<small style="font-size:12px"> 辆</small></b><span>30 天内待续保</span></div>' +
+      '<div class="ins d30"><b>' + ins.expired + '<small style="font-size:12px"> 辆</small></b><span>已过期</span></div>' +
+      '<div class="ins d90"><b>' + money(ins.premiumTotal) + '<small style="font-size:12px"> 元</small></b><span>保费合计</span></div>' +
+      '<div class="ins d90"><b>' + money(ins.premiumAvg) + '<small style="font-size:12px"> 元</small></b><span>件均保费</span></div>';
+    document.getElementById('insBody').innerHTML = ins.items.map(it =>
+      '<tr><td>' + it.plate + '</td><td>' + it.company + '</td><td>' + it.vtype + '</td>' +
+      '<td><span class="tag ' + (it.status === '已过期' ? 'r' : (it.status === '待续保' ? 'o' : 'g')) + '">' + it.status + '</span></td>' +
+      '<td>' + money(it.premium) + '</td><td>' + it.expiry + '</td><td>' + it.insurer + '</td></tr>'
+    ).join('');
 })();
 
 /* 明细表 */

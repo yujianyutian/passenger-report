@@ -40,7 +40,7 @@
   .cols-guide .req b::after{content:"必需";font-size:10px;color:#fff;background:var(--blue-2);border-radius:2px;padding:0 5px;margin-left:6px;}
   .cols-guide .opt b::after{content:"可选";font-size:10px;color:#7c8894;background:#eef2f7;border-radius:2px;padding:0 5px;margin-left:6px;}
   .err{background:#fdf1ef;border:1px solid #f3cfc8;color:#b4371f;border-radius:4px;padding:12px 16px;margin-bottom:14px;font-size:13px;line-height:1.8;display:none;}
-  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px;}
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px;}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:13px 16px;position:relative;overflow:hidden;}
   .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue-2);opacity:.85;}
   .kpi b{display:block;font-size:21px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
@@ -76,7 +76,7 @@
   .mini-table td,.mini-table th{padding:6px 10px;font-size:12px;}
   .tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:2px;line-height:18px;}
   .tag.o{background:#fdf1e3;color:#c9761f;} .tag.r{background:#fdecea;color:#d1432f;} .tag.g{background:#e9f7ee;color:#2b9a53;}
-  .ins-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+  .ins-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;}
   .ins{border:1px solid var(--line);border-radius:4px;padding:12px 14px;text-align:center;}
   .ins b{display:block;font-size:24px;font-weight:700;}
   .ins span{font-size:12px;color:var(--muted);}
@@ -178,7 +178,7 @@
       <div class="card" id="driverCard">
         <div class="card-h"><h2>驾驶员业绩</h2><span class="note">金额 TOP 8，含班次与退票率</span></div>
         <div class="card-b">
-          <table class="mini-table"><thead><tr><th>驾驶员</th><th>售票</th><th>金额</th><th>班次</th><th>退票率</th></tr></thead>
+          <table class="mini-table"><thead><tr><th>驾驶员</th><th>年龄</th><th>准驾</th><th>售票</th><th>金额</th><th>班次</th><th>退票率</th></tr></thead>
           <tbody id="driverBody"></tbody></table>
         </div>
       </div>
@@ -200,11 +200,11 @@
     </div>
 
     <div class="card" id="insuranceCard" style="display:none">
-      <div class="card-h"><h2>保险到期预警</h2><span class="note">以数据最新日期为基准日，按车辆去重</span></div>
+      <div class="card-h"><h2>车辆保险台账</h2><span class="note">以数据最新日期为基准日，按车辆去重</span></div>
       <div class="card-b">
         <div class="ins-grid" id="insGrid"></div>
         <table class="mini-table" style="margin-top:14px">
-          <thead><tr><th>到期日期</th><th>车牌</th><th>所属公司</th></tr></thead>
+          <thead><tr><th>车牌</th><th>所属公司</th><th>车型</th><th>状态</th><th>保费（元）</th><th>保险到期</th><th>承保公司</th></tr></thead>
           <tbody id="insBody"></tbody>
         </table>
       </div>
@@ -252,13 +252,16 @@ const ALIASES = {
   vehicle_type:['车辆类型','车型','vehicle_type'],
   seats:['座位','座位数','seats'],
   insurance_expiry:['保险到期','保险有效期','insurance_expiry'],
+  insurance_status:['保险状态','是否在保','在保状态','insurance_status'],
+  premium:['保费','保险费','保险金额','premium'],
+  insurer:['保险公司','承保公司','insurance_company'],
   bus_no:['班次号','车次','班次编号','bus_no'],
   station:['乘车站点','上车站','station']
 };
 const LABELS = {date:'日期',line:'线路',tickets:'售票张数',amount:'售票金额',refund_tickets:'退票张数',
   refund_amount:'退票金额',hour:'发车时间',driver:'驾驶员',plate:'车牌',ticket_type:'票种',company:'所属公司',
   driver_gender:'性别',driver_age:'年龄',license_type:'准驾车型',license_expiry:'证件到期',vehicle_type:'车辆类型',
-  seats:'座位',insurance_expiry:'保险到期',bus_no:'班次号',station:'乘车站点'};
+  seats:'座位',insurance_expiry:'保险到期',insurance_status:'保险状态',premium:'保费',insurer:'保险公司',bus_no:'班次号',station:'乘车站点'};
 const REQUIRED = ['date','line','tickets','amount'];
 const norm = s => String(s || '').replace(/^\uFEFF/, '').replace(/[\s　]/g, '');
 function toNum(v){
@@ -361,11 +364,13 @@ function computePayload(rows, header, mapping, title, source){
     if (dv){
       hasDriver = true;
       drivers.add(dv);
-      if (!byDriver[dv]) byDriver[dv] = {t:0, a:0, trips:new Set(), rt:0};
+      if (!byDriver[dv]) byDriver[dv] = {t:0, a:0, trips:new Set(), rt:0, age:'', lic:''};
       byDriver[dv].t += t; byDriver[dv].a += a;
       const bn2 = get('bus_no');
       if (bn2) byDriver[dv].trips.add(bn2);
       byDriver[dv].rt += toNum(get('refund_tickets'));
+      if (!byDriver[dv].age) byDriver[dv].age = get('driver_age');
+      if (!byDriver[dv].lic) byDriver[dv].lic = get('license_type');
     }
     const pv = get('plate');
     if (pv){
@@ -381,7 +386,9 @@ function computePayload(rows, header, mapping, title, source){
       const dd = normDate(ie);
       if (/^\d{4}-\d{2}-\d{2}$/.test(dd)){
         insurSeen.add(pv);
-        insurUpcoming.push({date: dd, plate: pv, company: get('company') || '-'});
+        insurUpcoming.push({date: dd, plate: pv, company: get('company') || '-',
+          statusRaw: get('insurance_status'), premium: toNum(get('premium')),
+          insurer: get('insurer') || '-', vtype: get('vehicle_type') || '-'});
       }
     }
   });
@@ -392,7 +399,8 @@ function computePayload(rows, header, mapping, title, source){
 
   const driverList = Object.entries(byDriver).sort((x, y) => y[1].a - x[1].a).slice(0, 8)
     .map(([name, v]) => ({name, tickets: Math.round(v.t), amount: Math.round(v.a * 100) / 100,
-      trips: v.trips.size, refundRate: v.t ? Math.round(v.rt / v.t * 10000) / 100 : 0}));
+      trips: v.trips.size, refundRate: v.t ? Math.round(v.rt / v.t * 10000) / 100 : 0,
+      age: v.age || '', lic: v.lic || ''}));
 
   const vehicleTop = Object.entries(byVehicle).sort((x, y) => y[1].a - x[1].a).slice(0, 6)
     .map(([plate, v]) => ({plate, tickets: Math.round(v.t), amount: Math.round(v.a * 100) / 100}));
@@ -406,20 +414,29 @@ function computePayload(rows, header, mapping, title, source){
 
   let insSummary = null;
   if (insurUpcoming.length){
-    const baseS = dates.length ? dates[dates.length - 1] : new Date().toISOString().slice(0, 10);
+    const baseS = dates.length ? dates.slice().sort()[dates.length - 1] : new Date().toISOString().slice(0, 10);
     const base = new Date(baseS + 'T00:00:00');
-    let n30 = 0, n60 = 0, n90 = 0;
+    let insured = 0, expiring = 0, expired = 0, premiumTotal = 0, premiumCnt = 0;
     insurUpcoming.forEach(it => {
       const delta = Math.round((new Date(it.date + 'T00:00:00') - base) / 86400000);
-      if (delta >= 0 && delta <= 30) n30++;
-      else if (delta >= 31 && delta <= 60) n60++;
-      else if (delta >= 61 && delta <= 90) n90++;
+      let status = it.statusRaw;
+      if (!status) status = delta < 0 ? '已过期' : (delta <= 30 ? '待续保' : '在保');
+      it.status = status;
+      if (status === '已过期') expired++;
+      else if (status === '待续保' || (delta >= 0 && delta <= 30)) expiring++;
+      else insured++;
+      if (it.premium > 0){ premiumTotal += it.premium; premiumCnt++; }
     });
-    insSummary = {base: baseS, n30, n60, n90, items: insurUpcoming.slice(0, 10)};
+    insSummary = {base: baseS, total: insurUpcoming.length, insured, expiring, expired,
+      n30: expiring, insuredRate: Math.round(insured / insurUpcoming.length * 1000) / 10,
+      premiumTotal: Math.round(premiumTotal * 100) / 100,
+      premiumAvg: premiumCnt ? Math.round(premiumTotal / premiumCnt * 100) / 100 : 0,
+      items: insurUpcoming.slice(0, 10)};
   }
 
   const previewKeysAll = ['date','line','hour','ticket_type','tickets','amount','refund_tickets',
-    'refund_amount','driver','plate','company','license_type','vehicle_type','insurance_expiry','bus_no','station'];
+    'refund_amount','driver','plate','company','license_type','vehicle_type','insurance_expiry',
+    'insurance_status','premium','insurer','bus_no','station'];
   const previewKeys = previewKeysAll.filter(k => k in mapping);
 
   return {
@@ -434,7 +451,9 @@ function computePayload(rows, header, mapping, title, source){
       avgPrice: totalT ? Math.round(totalA / totalT * 100) / 100 : 0,
       refundRate: totalT ? Math.round(refT / totalT * 10000) / 100 : 0,
       lines: lines.size, trips: busnos.size || body.length,
-      drivers: drivers.size, vehicles: vehicles.size
+      drivers: drivers.size, vehicles: vehicles.size,
+      insuredVehicles: insSummary ? insSummary.insured : 0,
+      insurancePremium: insSummary ? insSummary.premiumTotal : 0
     },
     hasRefund,
     daily: {labels: dayKeys, tickets: dayKeys.map(d => Math.round(byDay[d].t)),
@@ -495,7 +514,9 @@ function renderAll(D){
     {v: fmt(k.lines), u:'条', l:'在营线路'},
     {v: fmt(k.trips), u:'班', l:'班次数'},
     {v: fmt(k.drivers), u:'人', l:'驾驶员数'},
-    {v: fmt(k.vehicles), u:'辆', l:'车辆数'}
+    {v: fmt(k.vehicles), u:'辆', l:'车辆数'},
+    {v: fmt(k.insuredVehicles), u:'辆', l:'在保车辆'},
+    {v: money(k.insurancePremium), u:'元', l:'保费合计'}
   ];
   document.getElementById('kpis').innerHTML = cards.map(c =>
     '<div class="kpi' + (c.warn ? ' warn' : '') + '"><b>' + c.v + '<small>' + c.u + '</small></b><span>' + c.l + '</span></div>'
@@ -517,7 +538,7 @@ function renderAll(D){
     const body = document.getElementById('driverBody');
     if (!D.driverTop || !D.driverTop.length){ document.getElementById('driverCard').style.display = 'none'; return; }
     body.innerHTML = D.driverTop.map(d =>
-      '<tr><td>' + d.name + '</td><td>' + fmt(d.tickets) + '</td><td>' + money(d.amount) + '</td>' +
+      '<tr><td>' + d.name + '</td><td>' + (d.age || '-') + '</td><td>' + (d.lic || '-') + '</td><td>' + fmt(d.tickets) + '</td><td>' + money(d.amount) + '</td>' +
       '<td>' + fmt(d.trips) + '</td><td><span class="tag ' + (d.refundRate > 8 ? 'r' : 'g') + '">' + fmt(d.refundRate, 1) + '%</span></td></tr>'
     ).join('');
   })();
@@ -538,11 +559,15 @@ function renderAll(D){
     if (!ins){ card.style.display = 'none'; return; }
     card.style.display = '';
     document.getElementById('insGrid').innerHTML =
-      '<div class="ins d30"><b>' + ins.n30 + '</b><span>30 天内到期</span></div>' +
-      '<div class="ins d60"><b>' + ins.n60 + '</b><span>31–60 天到期</span></div>' +
-      '<div class="ins d90"><b>' + ins.n90 + '</b><span>61–90 天到期</span></div>';
+      '<div class="ins d30"><b>' + ins.insured + '<small style="font-size:12px"> 辆</small></b><span>在保（占比 ' + ins.insuredRate + '%）</span></div>' +
+      '<div class="ins d60"><b>' + ins.expiring + '<small style="font-size:12px"> 辆</small></b><span>30 天内待续保</span></div>' +
+      '<div class="ins d30"><b>' + ins.expired + '<small style="font-size:12px"> 辆</small></b><span>已过期</span></div>' +
+      '<div class="ins d90"><b>' + money(ins.premiumTotal) + '<small style="font-size:12px"> 元</small></b><span>保费合计</span></div>' +
+      '<div class="ins d90"><b>' + money(ins.premiumAvg) + '<small style="font-size:12px"> 元</small></b><span>件均保费</span></div>';
     document.getElementById('insBody').innerHTML = ins.items.map(it =>
-      '<tr><td>' + it.date + '</td><td>' + it.plate + '</td><td>' + it.company + '</td></tr>'
+      '<tr><td>' + it.plate + '</td><td>' + it.company + '</td><td>' + (it.vtype || '-') + '</td>' +
+      '<td><span class="tag ' + (it.status === '已过期' ? 'r' : (it.status === '待续保' ? 'o' : 'g')) + '">' + it.status + '</span></td>' +
+      '<td>' + money(it.premium) + '</td><td>' + it.date + '</td><td>' + (it.insurer || '-') + '</td></tr>'
     ).join('');
   })();
 

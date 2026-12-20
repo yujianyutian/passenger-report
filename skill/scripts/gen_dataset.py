@@ -45,6 +45,7 @@ HOLIDAYS = {"2026-01-01", "2026-05-01", "2026-05-02", "2026-05-03", "2026-10-01"
             "2026-10-03", "2026-10-04", "2026-10-05", "2026-12-31"}
 STATIONS = ["南昌长途汽车站", "赣州汽车站", "九江汽车站", "上饶汽车站", "宜春汽车站",
             "抚州汽车站", "吉安汽车站", "鹰潭汽车站"]
+INSURERS = ["中国人民财产保险", "中国太平洋保险", "中国平安财险", "中国人寿财险", "中国大地保险"]
 
 
 def daterange(start, end):
@@ -67,20 +68,30 @@ def main():
     days = list(daterange(datetime.date.fromisoformat(args.start), datetime.date.fromisoformat(args.end)))
     end_date = days[-1]
 
-    # 车辆档案：车牌 -> (车辆类型, 座位, 所属公司, 保险到期)
+    # 车辆档案：车牌 -> (车辆类型, 座位, 所属公司, 保险到期, 保险状态, 保费, 承保公司)
     plates = []
     plate_meta = {}
     for i in range(60):
         pv = "赣A%05d" % (10000 + i * 37)
         vt, seats = rnd.choice(VEHICLE_TYPES)
         comp = rnd.choice(COMPANIES)
-        # 保险到期：60% 在基准日后 0~90 天内（制造预警），其余在一年后
-        if rnd.random() < 0.6:
-            ins = end_date + datetime.timedelta(days=rnd.randint(0, 90))
+        r = rnd.random()
+        if r < 0.12:
+            # 已过期
+            ins = end_date - datetime.timedelta(days=rnd.randint(1, 40))
+            status = "已过期"
+        elif r < 0.55:
+            # 30 天内待续保
+            ins = end_date + datetime.timedelta(days=rnd.randint(0, 30))
+            status = "待续保"
         else:
-            ins = end_date + datetime.timedelta(days=rnd.randint(200, 400))
+            # 在保
+            ins = end_date + datetime.timedelta(days=rnd.randint(31, 400))
+            status = "在保"
+        premium = round(rnd.randint(4200, 8200) + rnd.randint(0, 99) / 100.0, 2)
+        insurer = rnd.choice(INSURERS)
         plates.append(pv)
-        plate_meta[pv] = (vt, seats, comp, ins.isoformat())
+        plate_meta[pv] = (vt, seats, comp, ins.isoformat(), status, premium, insurer)
 
     # 驾驶员档案：证件到期：40% 在基准日后 0~60 天内
     driver_meta = {}
@@ -93,7 +104,8 @@ def main():
 
     header = ["日期", "线路", "发车时间", "班次号", "票种", "售票张数", "售票金额",
               "退票张数", "退票金额", "检票张数", "驾驶员", "性别", "年龄", "准驾车型",
-              "证件到期", "车牌", "车辆类型", "座位", "所属公司", "保险到期", "乘车站点"]
+              "证件到期", "车牌", "车辆类型", "座位", "所属公司", "保险到期",
+              "保险状态", "保费", "保险公司", "乘车站点"]
     rows = []
     for i in range(args.rows):
         day = days[i % len(days)]
@@ -116,13 +128,13 @@ def main():
         dname = rnd.choice(DRIVERS)[0]
         gen, age, lt, lic = driver_meta[dname]
         pv = rnd.choice(plates)
-        vt, seats, comp, ins = plate_meta[pv]
+        vt, seats, comp, ins, ins_status, premium, insurer = plate_meta[pv]
         station = rnd.choice(STATIONS)
 
         rows.append([
             ds, line, "%02d:%02d" % (hour, minute), "P%05d" % rnd.randint(1, 99999), ttype,
             tickets, "%.2f" % amount, refund_t, "%.2f" % refund_a, checked,
-            dname, gen, age, lt, lic, pv, vt, seats, comp, ins, station,
+            dname, gen, age, lt, lic, pv, vt, seats, comp, ins, ins_status, "%.2f" % premium, insurer, station,
         ])
 
     rows.sort(key=lambda r: (r[0], r[2]))

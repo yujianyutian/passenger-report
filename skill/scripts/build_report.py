@@ -41,6 +41,9 @@ COLUMN_ALIASES = {
     "vehicle_type": ["车辆类型", "车型", "vehicle_type"],
     "seats": ["座位", "座位数", "seats"],
     "insurance_expiry": ["保险到期", "保险有效期", "insurance_expiry"],
+    "insurance_status": ["保险状态", "是否在保", "在保状态", "insurance_status"],
+    "premium": ["保费", "保险费", "保险金额", "premium"],
+    "insurer": ["保险公司", "承保公司", "insurance_company"],
     "bus_no": ["班次号", "车次", "班次编号", "bus_no"],
     "station": ["乘车站点", "上车站", "station"],
 }
@@ -52,7 +55,8 @@ LABELS = {
     "driver": "驾驶员", "plate": "车牌", "ticket_type": "票种", "company": "所属公司",
     "driver_gender": "性别", "driver_age": "年龄", "license_type": "准驾车型",
     "license_expiry": "证件到期", "vehicle_type": "车辆类型", "seats": "座位",
-    "insurance_expiry": "保险到期", "bus_no": "班次号", "station": "乘车站点",
+    "insurance_expiry": "保险到期", "insurance_status": "保险状态",
+    "premium": "保费", "insurer": "保险公司", "bus_no": "班次号", "station": "乘车站点",
 }
 
 
@@ -150,7 +154,7 @@ def build_payload(data, title, source_name, limit=150):
     by_line = defaultdict(lambda: [0.0, 0.0, 0.0])   # 金额、退票张数、退票金额
     by_line_t = defaultdict(float)
     by_hour = defaultdict(float)
-    by_driver = defaultdict(lambda: {"t": 0.0, "a": 0.0, "trips": set(), "rt": 0.0})
+    by_driver = defaultdict(lambda: {"t": 0.0, "a": 0.0, "trips": set(), "rt": 0.0, "age": "", "lic": ""})
     by_vehicle = defaultdict(lambda: [0.0, 0.0])
     by_type = defaultdict(float)
     total_t = total_a = ref_t = ref_a = 0.0
@@ -159,6 +163,7 @@ def build_payload(data, title, source_name, limit=150):
     lines, drivers, vehicles, busnos = set(), set(), set(), set()
     insur_upcoming = []   # (到期日, 车牌, 公司)
     insur_seen = set()
+    ins_ledger = {}       # 车牌 -> 保险台账（车辆与保险联动）
 
     for rec in data:
         d = norm_date(rec.get("date"))
@@ -204,6 +209,10 @@ def build_payload(data, title, source_name, limit=150):
             if bn:
                 by_driver[dv]["trips"].add(bn)
             by_driver[dv]["rt"] += to_number(rec.get("refund_tickets"))
+            if not by_driver[dv].get("age"):
+                by_driver[dv]["age"] = (rec.get("driver_age") or "").strip()
+            if not by_driver[dv].get("lic"):
+                by_driver[dv]["lic"] = (rec.get("license_type") or "").strip()
         pv = (rec.get("plate") or "").strip()
         if pv:
             vehicles.add(pv)
@@ -219,6 +228,15 @@ def build_payload(data, title, source_name, limit=150):
                 dd = datetime.date(*[int(x) for x in norm_date(ie).split("-")])
                 insur_seen.add(pv)
                 insur_upcoming.append((dd, pv, (rec.get("company") or "-").strip()))
+                ins_ledger[pv] = {
+                    "expiry": str(dd),
+                    "status_raw": (rec.get("insurance_status") or "").strip(),
+                    "premium": to_number(rec.get("premium")),
+                    "insurer": (rec.get("insurer") or "-").strip(),
+                    "company": (rec.get("company") or "-").strip(),
+                    "vtype": (rec.get("vehicle_type") or "-").strip(),
+                    "seats": (rec.get("seats") or "").strip(),
+                }
             except Exception:
                 pass
 
@@ -236,6 +254,8 @@ def build_payload(data, title, source_name, limit=150):
                 "amount": round(v["a"], 2),
                 "trips": len(v["trips"]) if v["trips"] else 0,
                 "refundRate": round(v["rt"] / v["t"] * 100, 2) if v["t"] else 0,
+                "age": v.get("age", ""),
+                "lic": v.get("lic", ""),
             })
 
     # 车辆排行
@@ -254,27 +274,57 @@ def build_payload(data, title, source_name, limit=150):
             "refundRate": round(rt / lt * 100, 2) if lt else 0,
         })
 
-    # 保险到期预警（以数据最大日期为基准日）
+    # 保险台账与到期预警（以数据最大日期为基准日；车辆与保险联动）
     ins_summary = None
-    if insur_upcoming:
+    if ins_ledger:
         base_s = max(dates) if dates else datetime.date.today().isoformat()
         try:
             base = datetime.date(*[int(x) for x in base_s.split("-")])
         except Exception:
             base = datetime.date.today()
-        ins30 = ins60 = ins90 = 0
-        for dd, pv, comp in insur_upcoming:
+        n_insured = n_expiring = n_expired = n_60 = n_90 = 0
+        premium_total = 0.0
+        premium_cnt = 0
+        items = []
+        for pv, v in ins_ledger.items():
+            dd = datetime.date(*[int(x) for x in v["expiry"].split("-")])
             delta = (dd - base).days
-            if 0 <= delta <= 30:
-                ins30 += 1
-            elif 31 <= delta <= 60:
-                ins60 += 1
+            status = v["status_raw"]
+            if not status:
+                if delta < 0:
+                    status = "已过期"
+                elif delta <= 30:
+                    status = "待续保"
+                else:
+                    status = "在保"
+            if status == "已过期":
+                n_expired += 1
+            elif status == "待续保" or 0 <= delta <= 30:
+                n_expiring += 1
+            else:
+                n_insured += 1
+            if 31 <= delta <= 60:
+                n_60 += 1
             elif 61 <= delta <= 90:
-                ins90 += 1
+                n_90 += 1
+            if v["premium"] > 0:
+                premium_total += v["premium"]
+                premium_cnt += 1
+            items.append({
+                "plate": pv, "expiry": v["expiry"], "status": status,
+                "premium": round(v["premium"], 2), "insurer": v["insurer"],
+                "company": v["company"], "vtype": v["vtype"], "seats": v["seats"],
+            })
+        items.sort(key=lambda x: x["expiry"])
         ins_summary = {
-            "base": str(base), "n30": ins30, "n60": ins60, "n90": ins90,
-            "items": [{"date": str(dd), "plate": pv, "company": comp}
-                     for dd, pv, comp in insur_upcoming[:10]],
+            "base": str(base),
+            "total": len(items),
+            "insured": n_insured, "expiring": n_expiring, "expired": n_expired,
+            "n30": n_expiring, "n60": n_60, "n90": n_90,
+            "insuredRate": round(n_insured / len(items) * 100, 1) if items else 0,
+            "premiumTotal": round(premium_total, 2),
+            "premiumAvg": round(premium_total / premium_cnt, 2) if premium_cnt else 0,
+            "items": items[:10],
         }
 
     preview_keys_all = ["date", "line", "hour", "ticket_type", "tickets", "amount",
@@ -301,6 +351,8 @@ def build_payload(data, title, source_name, limit=150):
         ("trips", len(busnos) if busnos else len(data)),
         ("drivers", len(drivers)),
         ("vehicles", len(vehicles)),
+        ("insuredVehicles", ins_summary["insured"] if ins_summary else 0),
+        ("insurancePremium", ins_summary["premiumTotal"] if ins_summary else 0),
     ])
     payload["hasRefund"] = has_refund
     payload["daily"] = {
@@ -378,8 +430,10 @@ def main():
         k["tickets"], k["amount"], k["refundTickets"], k["refundAmount"], k["avgPrice"]))
     print("线路 %d｜班次 %d｜驾驶员 %d｜车辆 %d" % (k["lines"], k["trips"], k["drivers"], k["vehicles"]))
     if payload.get("insurance"):
-        print("保险到期：30 天内 %d｜60 天内 %d｜90 天内 %d（基准 %s）" % (
-            payload["insurance"]["n30"], payload["insurance"]["n60"], payload["insurance"]["n90"], payload["insurance"]["base"]))
+        ins = payload["insurance"]
+        print("保险：车辆 %d 辆，在保 %d｜待续保 %d｜已过期 %d；保费合计 %.2f 元（件均 %.2f）" % (
+            ins["total"], ins["insured"], ins["expiring"], ins["expired"],
+            ins["premiumTotal"], ins["premiumAvg"]))
 
 
 if __name__ == "__main__":
