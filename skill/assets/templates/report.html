@@ -24,7 +24,7 @@
   .head button.primary{background:var(--blue);border-color:var(--blue);color:#fff;}
   .head button.primary:hover{background:#15609e;color:#fff;}
 
-  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px;}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin-bottom:14px;}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:12px 14px;position:relative;overflow:hidden;}
   .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue-2);opacity:.85;}
   .kpi b{display:block;font-size:19px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
@@ -170,6 +170,24 @@
     </div>
   </div>
 
+  <div class="grid-2b">
+    <div class="card" id="weekendCard">
+      <div class="card-h"><h2>工作日 / 周末</h2><span class="note">按日平均售票张数</span></div>
+      <div class="card-b">
+        <div class="ins-grid" style="grid-template-columns:repeat(4,1fr)" id="wkGrid"></div>
+      </div>
+    </div>
+    <div class="card" id="licenseCard" style="display:none">
+      <div class="card-h"><h2>驾驶员证件到期</h2><span class="note">以数据最新日期为基准日</span></div>
+      <div class="card-b">
+        <table class="mini-table">
+          <thead><tr><th>驾驶员</th><th>年龄</th><th>准驾</th><th>证件到期</th><th>状态</th></tr></thead>
+          <tbody id="licBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <div class="card" id="insuranceCard" style="display:none">
     <div class="card-h"><h2>车辆保险台账</h2><span class="note">以数据最新日期为基准日，按车辆去重</span></div>
     <div class="card-b">
@@ -224,7 +242,9 @@ const kpiDefs = [
   {v: fmt(k.drivers), u:'人', l:'驾驶员数'},
   {v: fmt(k.vehicles), u:'辆', l:'车辆数'},
   {v: fmt(k.insuredVehicles), u:'辆', l:'在保车辆'},
-  {v: money(k.insurancePremium), u:'元', l:'保费合计'}
+  {v: money(k.insurancePremium), u:'元', l:'保费合计'},
+  {v: fmt(k.loadFactor, 1), u:'%', l:'平均上座率'},
+  {v: (k.momAmount === null || k.momAmount === undefined) ? '—' : (k.momAmount > 0 ? '+' : '') + k.momAmount + '%', u:'', l:'金额环比', warn: k.momAmount < 0}
 ];
 document.getElementById('kpis').innerHTML = kpiDefs.map(it =>
   '<div class="kpi' + (it.warn ? ' warn' : '') + '"><b>' + it.v + '<small>' + it.u + '</small></b><span>' + it.l + '</span></div>'
@@ -284,7 +304,31 @@ renderHBars(document.getElementById('vehicleBars'), D.vehicleTop ? {labels: D.ve
   drawSimpleLine(cv, D.monthly.labels, D.monthly.tickets, '#5ec0c0');
 })();
 
-/* 保险到期 */
+/* 工作日 / 周末 */
+(function(){
+  const w = D.weekend;
+  if (!w || (!w.weekdayDays && !w.weekendDays)){ document.getElementById('weekendCard').style.display = 'none'; return; }
+  document.getElementById('wkGrid').innerHTML =
+    '<div class="ins d90"><b>' + fmt(w.avgWeekday) + '<small style="font-size:12px"> 张</small></b><span>工作日日均</span></div>' +
+    '<div class="ins d90"><b>' + fmt(w.avgWeekend) + '<small style="font-size:12px"> 张</small></b><span>周末日均</span></div>' +
+    '<div class="ins d60"><b>' + fmt(w.weekdayAmount > 0 ? Math.round(w.weekdayAmount / w.weekdayDays) : 0) + '<small style="font-size:12px"> 元</small></b><span>工作日日均金额</span></div>' +
+    '<div class="ins d60"><b>' + fmt(w.weekendAmount > 0 ? Math.round(w.weekendAmount / w.weekendDays) : 0) + '<small style="font-size:12px"> 元</small></b><span>周末日均金额</span></div>';
+})();
+
+/* 证件到期 */
+(function(){
+  const l = D.license;
+  const card = document.getElementById('licenseCard');
+  if (!l || !l.items.length){ card.style.display = 'none'; return; }
+  card.style.display = '';
+  document.getElementById('licBody').innerHTML = l.items.map(it => {
+    const st = it.delta < 0 ? ['已过期', 'r'] : (it.delta <= 30 ? ['30 天内', 'o'] : (it.delta <= 60 ? ['60 天内', 'o'] : ['正常', 'g']));
+    return '<tr><td>' + it.name + '</td><td>' + (it.age || '-') + '</td><td>' + (it.lic || '-') + '</td>' +
+      '<td>' + it.expiry + '</td><td><span class="tag ' + st[1] + '">' + st[0] + '</span></td></tr>';
+  }).join('');
+})();
+
+/* 保险台账 */
 (function(){
   const ins = D.insurance;
   if (!ins){ document.getElementById('insuranceCard').style.display = 'none'; return; }

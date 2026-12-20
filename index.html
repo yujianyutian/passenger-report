@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>客运报表分析 · 上传明细即出报表 v3</title>
+<title>客运报表分析 · 上传明细即出报表 v4</title>
 <meta name="description" content="在浏览器本地把客运售票明细 CSV 转成分析报表，数据不上传服务器。">
 <style>
   :root{
@@ -199,6 +199,22 @@
       </div>
     </div>
 
+    <div class="grid-2b">
+      <div class="card" id="weekendCard">
+        <div class="card-h"><h2>工作日 / 周末</h2><span class="note">按日平均售票张数</span></div>
+        <div class="card-b"><div class="ins-grid" style="grid-template-columns:repeat(4,1fr)" id="wkGrid"></div></div>
+      </div>
+      <div class="card" id="licenseCard" style="display:none">
+        <div class="card-h"><h2>驾驶员证件到期</h2><span class="note">以数据最新日期为基准日</span></div>
+        <div class="card-b">
+          <table class="mini-table">
+            <thead><tr><th>驾驶员</th><th>年龄</th><th>准驾</th><th>证件到期</th><th>状态</th></tr></thead>
+            <tbody id="licBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div class="card" id="insuranceCard" style="display:none">
       <div class="card-h"><h2>车辆保险台账</h2><span class="note">以数据最新日期为基准日，按车辆去重</span></div>
       <div class="card-b">
@@ -325,6 +341,9 @@ function computePayload(rows, header, mapping, title, source){
   const byDay = {}, byMonth = {}, byLine = {}, byLineT = {};
   const byHour = {}, byDriver = {}, byVehicle = {}, byType = {};
   const insurSeen = new Set(), insurUpcoming = [];
+  const wkDay = [0, 0], wkEnd = [0, 0], wkDays = new Set(), endDays = new Set();
+  let loadSum = 0, loadCnt = 0;
+  const licLedger = {};
   let totalT = 0, totalA = 0, refT = 0, refA = 0;
   let hasRefund = false, hasHour = false, hasDriver = false, hasType = false;
   const dates = [];
@@ -345,6 +364,13 @@ function computePayload(rows, header, mapping, title, source){
     byLine[line].a += a; byLine[line].rt += toNum(get('refund_tickets')); byLine[line].ra += toNum(get('refund_amount'));
     byLineT[line] = (byLineT[line] || 0) + t;
     if (d) dates.push(d);
+    if (d){
+      const wd = new Date(d + 'T00:00:00').getDay();
+      if (wd === 0 || wd === 6){ wkEnd[0] += t; wkEnd[1] += a; endDays.add(d); }
+      else { wkDay[0] += t; wkDay[1] += a; wkDays.add(d); }
+    }
+    const seatsN = toNum(get('seats'));
+    if (seatsN > 0 && t > 0){ loadSum += Math.min(t / seatsN, 1); loadCnt++; }
     lines.add(line);
     const bn = get('bus_no');
     if (bn) busnos.add(bn);
@@ -371,6 +397,12 @@ function computePayload(rows, header, mapping, title, source){
       byDriver[dv].rt += toNum(get('refund_tickets'));
       if (!byDriver[dv].age) byDriver[dv].age = get('driver_age');
       if (!byDriver[dv].lic) byDriver[dv].lic = get('license_type');
+      const le = get('license_expiry');
+      if (le && !licLedger[dv]){
+        const le2 = normDate(le);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(le2))
+          licLedger[dv] = {expiry: le2, lic: get('license_type'), age: get('driver_age'), gender: get('driver_gender')};
+      }
     }
     const pv = get('plate');
     if (pv){
@@ -434,6 +466,38 @@ function computePayload(rows, header, mapping, title, source){
       items: insurUpcoming.slice(0, 10)};
   }
 
+  let mom = {amount: null, tickets: null, prev: '', cur: ''};
+  if (monthKeys.length >= 2){
+    const curM = monthKeys[monthKeys.length - 1], prevM = monthKeys[monthKeys.length - 2];
+    const pa = byMonth[prevM].a, pt = byMonth[prevM].t;
+    const ca = byMonth[curM].a, ct = byMonth[curM].t;
+    mom = {amount: pa ? Math.round((ca - pa) / pa * 1000) / 10 : null,
+           tickets: pt ? Math.round((ct - pt) / pt * 1000) / 10 : null, prev: prevM, cur: curM};
+  }
+
+  const weekend = {
+    weekdayTickets: Math.round(wkDay[0]), weekendTickets: Math.round(wkEnd[0]),
+    weekdayAmount: Math.round(wkDay[1] * 100) / 100, weekendAmount: Math.round(wkEnd[1] * 100) / 100,
+    weekdayDays: wkDays.size, weekendDays: endDays.size,
+    avgWeekday: wkDays.size ? Math.round(wkDay[0] / wkDays.size) : 0,
+    avgWeekend: endDays.size ? Math.round(wkEnd[0] / endDays.size) : 0
+  };
+
+  let licenseSummary = null;
+  const licNames = Object.keys(licLedger);
+  if (licNames.length){
+    const baseS2 = dates.length ? dates.slice().sort()[dates.length - 1] : new Date().toISOString().slice(0, 10);
+    const base2 = new Date(baseS2 + 'T00:00:00');
+    let nExp = 0, n30 = 0, n60 = 0;
+    const items = licNames.map(name => {
+      const v = licLedger[name];
+      const delta = Math.round((new Date(v.expiry + 'T00:00:00') - base2) / 86400000);
+      if (delta < 0) nExp++; else if (delta <= 30) n30++; else if (delta <= 60) n60++;
+      return {name, expiry: v.expiry, lic: v.lic, age: v.age, gender: v.gender, delta};
+    }).sort((x, y) => x.expiry < y.expiry ? -1 : 1);
+    licenseSummary = {base: baseS2, total: items.length, expired: nExp, n30, n60, items: items.slice(0, 10)};
+  }
+
   const previewKeysAll = ['date','line','hour','ticket_type','tickets','amount','refund_tickets',
     'refund_amount','driver','plate','company','license_type','vehicle_type','insurance_expiry',
     'insurance_status','premium','insurer','bus_no','station'];
@@ -453,13 +517,17 @@ function computePayload(rows, header, mapping, title, source){
       lines: lines.size, trips: busnos.size || body.length,
       drivers: drivers.size, vehicles: vehicles.size,
       insuredVehicles: insSummary ? insSummary.insured : 0,
-      insurancePremium: insSummary ? insSummary.premiumTotal : 0
+      insurancePremium: insSummary ? insSummary.premiumTotal : 0,
+      loadFactor: loadCnt ? Math.round(loadSum / loadCnt * 1000) / 10 : 0,
+      momTickets: mom.tickets, momAmount: mom.amount
     },
     hasRefund,
     daily: {labels: dayKeys, tickets: dayKeys.map(d => Math.round(byDay[d].t)),
       amount: dayKeys.map(d => Math.round(byDay[d].a * 100) / 100), refund: dayKeys.map(d => Math.round(byDay[d].rt))},
     monthly: {labels: monthKeys, tickets: monthKeys.map(m => Math.round(byMonth[m].t)),
-      amount: monthKeys.map(m => Math.round(byMonth[m].a * 100) / 100)},
+      amount: monthKeys.map(m => Math.round(byMonth[m].a * 100) / 100), mom},
+    weekend,
+    license: licenseSummary,
     lineTop: {labels: Object.entries(byLine).sort((x, y) => y[1].a - x[1].a).slice(0, 10).map(p => p[0]),
       values: Object.entries(byLine).sort((x, y) => y[1].a - x[1].a).slice(0, 10).map(p => Math.round(p[1].a * 100) / 100)},
     lineRefund,
@@ -516,7 +584,9 @@ function renderAll(D){
     {v: fmt(k.drivers), u:'人', l:'驾驶员数'},
     {v: fmt(k.vehicles), u:'辆', l:'车辆数'},
     {v: fmt(k.insuredVehicles), u:'辆', l:'在保车辆'},
-    {v: money(k.insurancePremium), u:'元', l:'保费合计'}
+    {v: money(k.insurancePremium), u:'元', l:'保费合计'},
+    {v: fmt(k.loadFactor, 1), u:'%', l:'平均上座率'},
+    {v: (k.momAmount === null || k.momAmount === undefined) ? '—' : (k.momAmount > 0 ? '+' : '') + k.momAmount + '%', u:'', l:'金额环比', warn: k.momAmount < 0}
   ];
   document.getElementById('kpis').innerHTML = cards.map(c =>
     '<div class="kpi' + (c.warn ? ' warn' : '') + '"><b>' + c.v + '<small>' + c.u + '</small></b><span>' + c.l + '</span></div>'
@@ -551,6 +621,28 @@ function renderAll(D){
       '<div class="col"><div class="bar" data-h="' + Math.max(2, D.hourDist.values[i] / max * 100) + '"></div><span class="lb">' + lb + '</span></div>'
     ).join('');
     requestAnimationFrame(() => el.querySelectorAll('.bar').forEach(b => b.style.height = b.dataset.h + '%'));
+  })();
+
+  (function(){
+    const w = D.weekend;
+    if (!w || (!w.weekdayDays && !w.weekendDays)){ document.getElementById('weekendCard').style.display = 'none'; return; }
+    document.getElementById('wkGrid').innerHTML =
+      '<div class="ins d90"><b>' + fmt(w.avgWeekday) + '<small style="font-size:12px"> 张</small></b><span>工作日日均</span></div>' +
+      '<div class="ins d90"><b>' + fmt(w.avgWeekend) + '<small style="font-size:12px"> 张</small></b><span>周末日均</span></div>' +
+      '<div class="ins d60"><b>' + fmt(w.weekdayDays ? Math.round(w.weekdayAmount / w.weekdayDays) : 0) + '<small style="font-size:12px"> 元</small></b><span>工作日日均金额</span></div>' +
+      '<div class="ins d60"><b>' + fmt(w.weekendDays ? Math.round(w.weekendAmount / w.weekendDays) : 0) + '<small style="font-size:12px"> 元</small></b><span>周末日均金额</span></div>';
+  })();
+
+  (function(){
+    const l = D.license;
+    const card = document.getElementById('licenseCard');
+    if (!l || !l.items.length){ card.style.display = 'none'; return; }
+    card.style.display = '';
+    document.getElementById('licBody').innerHTML = l.items.map(it => {
+      const st = it.delta < 0 ? ['已过期', 'r'] : (it.delta <= 30 ? ['30 天内', 'o'] : (it.delta <= 60 ? ['60 天内', 'o'] : ['正常', 'g']));
+      return '<tr><td>' + it.name + '</td><td>' + (it.age || '-') + '</td><td>' + (it.lic || '-') + '</td>' +
+        '<td>' + it.expiry + '</td><td><span class="tag ' + st[1] + '">' + st[0] + '</span></td></tr>';
+    }).join('');
   })();
 
   (function(){

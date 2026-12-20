@@ -157,6 +157,13 @@ def build_payload(data, title, source_name, limit=150):
     by_driver = defaultdict(lambda: {"t": 0.0, "a": 0.0, "trips": set(), "rt": 0.0, "age": "", "lic": ""})
     by_vehicle = defaultdict(lambda: [0.0, 0.0])
     by_type = defaultdict(float)
+    wk_day = [0.0, 0.0]     # 工作日：[张数, 金额]
+    wk_end = [0.0, 0.0]     # 周末：[张数, 金额]
+    wk_days = set()
+    end_days = set()
+    load_sum = 0.0
+    load_cnt = 0
+    lic_ledger = {}         # 驾驶员 -> 证件信息
     total_t = total_a = ref_t = ref_a = 0.0
     has_refund = has_hour = has_driver = has_type = False
     dates = []
@@ -182,6 +189,22 @@ def build_payload(data, title, source_name, limit=150):
         by_line_t[line] += t
         if d:
             dates.append(d)
+            try:
+                wd = datetime.date(*[int(x) for x in d.split("-")]).weekday()
+                if wd >= 5:
+                    wk_end[0] += t
+                    wk_end[1] += a
+                    end_days.add(d)
+                else:
+                    wk_day[0] += t
+                    wk_day[1] += a
+                    wk_days.add(d)
+            except Exception:
+                pass
+        seats = to_number(rec.get("seats"))
+        if seats > 0 and t > 0:
+            load_sum += min(t / seats, 1.0)
+            load_cnt += 1
         lines.add(line)
         bn = (rec.get("bus_no") or "").strip()
         if bn:
@@ -213,6 +236,13 @@ def build_payload(data, title, source_name, limit=150):
                 by_driver[dv]["age"] = (rec.get("driver_age") or "").strip()
             if not by_driver[dv].get("lic"):
                 by_driver[dv]["lic"] = (rec.get("license_type") or "").strip()
+            le = (rec.get("license_expiry") or "").strip()
+            if le and dv not in lic_ledger:
+                lic_ledger[dv] = {
+                    "expiry": norm_date(le), "lic": (rec.get("license_type") or "").strip(),
+                    "age": (rec.get("driver_age") or "").strip(),
+                    "gender": (rec.get("driver_gender") or "").strip(),
+                }
         pv = (rec.get("plate") or "").strip()
         if pv:
             vehicles.add(pv)
@@ -327,10 +357,60 @@ def build_payload(data, title, source_name, limit=150):
             "items": items[:10],
         }
 
+    # 环比（金额、张数，按最后一个完整月与其前一月比较）
+    mom = {"amount": None, "tickets": None, "prev": "", "cur": ""}
+    if len(month_keys) >= 2:
+        cur_m, prev_m = month_keys[-1], month_keys[-2]
+        pa, pt = by_month[prev_m][1], by_month[prev_m][0]
+        ca, ct = by_month[cur_m][1], by_month[cur_m][0]
+        mom = {
+            "amount": round((ca - pa) / pa * 100, 1) if pa else None,
+            "tickets": round((ct - pt) / pt * 100, 1) if pt else None,
+            "prev": prev_m, "cur": cur_m,
+        }
+
+    # 工作日 / 周末
+    weekend = {
+        "weekdayTickets": round(wk_day[0], 0), "weekendTickets": round(wk_end[0], 0),
+        "weekdayAmount": round(wk_day[1], 2), "weekendAmount": round(wk_end[1], 2),
+        "weekdayDays": len(wk_days), "weekendDays": len(end_days),
+        "avgWeekday": round(wk_day[0] / len(wk_days), 0) if wk_days else 0,
+        "avgWeekend": round(wk_end[0] / len(end_days), 0) if end_days else 0,
+    }
+
+    # 驾驶员证件到期
+    license_summary = None
+    if lic_ledger:
+        base_s2 = max(dates) if dates else datetime.date.today().isoformat()
+        try:
+            base2 = datetime.date(*[int(x) for x in base_s2.split("-")])
+        except Exception:
+            base2 = datetime.date.today()
+        lic_items = []
+        n_exp = n_30 = n_60 = 0
+        for name, v in lic_ledger.items():
+            exp = v["expiry"]
+            if not re.match(r"^\d{4}-\d{2}-\d{2}$", exp):
+                continue
+            delta = (datetime.date(*[int(x) for x in exp.split("-")]) - base2).days
+            if delta < 0:
+                n_exp += 1
+            elif delta <= 30:
+                n_30 += 1
+            elif delta <= 60:
+                n_60 += 1
+            lic_items.append({"name": name, "expiry": exp, "lic": v["lic"],
+                              "age": v["age"], "gender": v["gender"], "delta": delta})
+        lic_items.sort(key=lambda x: x["expiry"])
+        license_summary = {"base": base_s2, "total": len(lic_items),
+                           "expired": n_exp, "n30": n_30, "n60": n_60,
+                           "items": lic_items[:10]}
+
+    # 明细预览：只保留源文件实际存在的列
     preview_keys_all = ["date", "line", "hour", "ticket_type", "tickets", "amount",
                         "refund_tickets", "refund_amount", "driver", "plate",
                         "company", "license_type", "vehicle_type", "insurance_expiry",
-                        "bus_no", "station"]
+                        "insurance_status", "premium", "insurer", "bus_no", "station"]
     keyset = set(data[0].keys()) if data else set()
     preview_keys = [k for k in preview_keys_all if k in keyset]
 
@@ -353,6 +433,9 @@ def build_payload(data, title, source_name, limit=150):
         ("vehicles", len(vehicles)),
         ("insuredVehicles", ins_summary["insured"] if ins_summary else 0),
         ("insurancePremium", ins_summary["premiumTotal"] if ins_summary else 0),
+        ("loadFactor", round(load_sum / load_cnt * 100, 1) if load_cnt else 0),
+        ("momTickets", mom["tickets"]),
+        ("momAmount", mom["amount"]),
     ])
     payload["hasRefund"] = has_refund
     payload["daily"] = {
@@ -365,7 +448,10 @@ def build_payload(data, title, source_name, limit=150):
         "labels": month_keys,
         "tickets": [round(by_month[m][0], 0) for m in month_keys],
         "amount": [round(by_month[m][1], 2) for m in month_keys],
+        "mom": mom,
     }
+    payload["weekend"] = weekend
+    payload["license"] = license_summary
     line_sorted = sorted(by_line.items(), key=lambda kv: kv[1][0], reverse=True)[:10]
     payload["lineTop"] = {
         "labels": [p[0] for p in line_sorted],
