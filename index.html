@@ -3,711 +3,455 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>客运报表分析 · 上传明细即出报表 v4</title>
-<meta name="description" content="在浏览器本地把客运售票明细 CSV 转成分析报表，数据不上传服务器。">
+<title>客运数据分析系统 v5 · 上传明细自动生成分析</title>
+<meta name="description" content="导入客运明细，自动识别字段并生成分析菜单；隐私字段自动脱敏、不参与统计。">
 <style>
   :root{
     --blue:#1b6fb8; --blue-2:#2f8fd8; --ink:#22313f; --muted:#7c8894;
-    --line:#e6ebf1; --bg:#f4f6f9; --card:#fff; --amber:#e08a2e; --green:#2f9a5b; --red:#d3492f;
+    --line:#e6ebf1; --bg:#f0f3f7; --card:#fff; --amber:#e08a2e; --green:#2f9a5b; --red:#d3492f;
+    --side:#1f2b3a; --side-2:#27364a;
   }
   *{margin:0;padding:0;box-sizing:border-box;}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
-    background:var(--bg);color:var(--ink);font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased;}
-  .page{max-width:1240px;margin:0 auto;padding:26px 22px 60px;}
-  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:18px;}
-  .head h1{font-size:24px;font-weight:600;letter-spacing:.02em;line-height:1.35;}
-  .head .sub{margin-top:6px;font-size:12.5px;color:var(--muted);}
-  .head .sub b{color:#4a5a6a;font-weight:600;}
-  .head .acts{display:flex;gap:8px;flex-wrap:wrap;}
-  .head button{height:32px;padding:0 14px;border-radius:3px;border:1px solid #d7dee6;background:#fff;color:#4a5a6a;
-    font-size:13px;cursor:pointer;font-family:inherit;transition:all .18s;}
-  .head button:hover{border-color:var(--blue);color:var(--blue);}
-  .head button.primary{background:var(--blue);border-color:var(--blue);color:#fff;}
-  .head button.primary:hover{background:#15609e;color:#fff;}
-  .head button[disabled]{opacity:.5;cursor:not-allowed;}
-  .welcome{padding:34px 26px 30px;text-align:center;}
-  .drop{border:1.5px dashed #c8d6e4;border-radius:8px;padding:46px 20px;background:linear-gradient(180deg,#fbfdff,#f6f9fc);
-    cursor:pointer;transition:border-color .2s,background .2s;}
-  .drop:hover,.drop.over{border-color:var(--blue-2);background:linear-gradient(180deg,#f4faff,#eef7ff);}
-  .drop b{display:block;font-size:16px;color:#2c3e4f;margin-bottom:6px;}
+    background:var(--bg);color:var(--ink);font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased;overflow:hidden;}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;}
+
+  .top{height:54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line);}
+  .logo{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:.03em;color:#1e2c3c;}
+  .logo .mk{width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#2f8fd8,#1b6fb8);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:700;}
+  .logo small{display:block;font-size:10px;color:#9aa6b2;letter-spacing:.14em;font-weight:400;}
+  .filemeta{font-size:12.5px;color:#8a95a3;margin-left:6px;}
+  .top .acts{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .btn{height:30px;padding:0 12px;border-radius:4px;border:1px solid #d7dee6;background:#fff;color:#4a5a6a;font-size:13px;transition:all .18s;}
+  .btn:hover{border-color:var(--blue);color:var(--blue);}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;}
+  .btn.primary:hover{background:#15609e;color:#fff;}
+  .btn[disabled]{opacity:.5;cursor:not-allowed;}
+
+  .app{display:flex;height:calc(100vh - 54px);}
+  .side{width:196px;background:var(--side);color:#b9c5d2;overflow-y:auto;flex:0 0 auto;padding-bottom:20px;}
+  .side .grp{padding:14px 16px 6px;font-size:11px;letter-spacing:.18em;color:#5e7288;}
+  .nav{display:flex;align-items:center;gap:9px;padding:10px 16px;font-size:13.5px;cursor:pointer;border-left:3px solid transparent;transition:background .18s,color .18s;}
+  .nav:hover{background:var(--side-2);color:#fff;}
+  .nav.on{background:#16202c;color:#fff;border-left-color:#4aa8ea;}
+  .nav .dot{width:6px;height:6px;border-radius:50%;background:#4a5f78;}
+  .nav.on .dot{background:#4aa8ea;}
+  .main{flex:1;overflow-y:auto;padding:18px 20px 40px;min-width:0;}
+  .crumb{font-size:12.5px;color:#9aa6b2;margin-bottom:12px;}
+  .crumb b{color:#3c4a59;font-weight:600;}
+
+  .welcome{max-width:900px;margin:6vh auto 0;text-align:center;}
+  .drop{border:1.5px dashed #c8d6e4;border-radius:10px;padding:54px 24px;background:linear-gradient(180deg,#fbfdff,#f6f9fc);cursor:pointer;transition:.2s;}
+  .drop:hover,.drop.over{border-color:var(--blue-2);background:#f0f8ff;}
+  .drop b{display:block;font-size:17px;color:#2c3e4f;margin-bottom:8px;}
   .drop span{font-size:13px;color:var(--muted);}
-  .hint{margin-top:18px;font-size:12.5px;color:#96a2ae;line-height:2;}
+  .guide{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:20px;text-align:left;}
+  .guide div{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#fff;}
+  .guide b{display:block;font-size:12.5px;color:#2c3e4f;}
+  .guide span{font-size:11.5px;color:#96a2ae;}
+  .hint{margin-top:18px;font-size:12.5px;color:#96a2ae;}
   .hint code{background:#eef2f7;border-radius:3px;padding:1px 6px;font-family:Consolas,monospace;color:#4a5a6a;}
-  .cols-guide{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px;text-align:left;}
-  .cols-guide div{border:1px solid var(--line);border-radius:4px;padding:10px 12px;background:#fff;}
-  .cols-guide b{display:block;font-size:12.5px;color:#2c3e4f;}
-  .cols-guide span{font-size:11.5px;color:#96a2ae;}
-  .cols-guide .req b::after{content:"必需";font-size:10px;color:#fff;background:var(--blue-2);border-radius:2px;padding:0 5px;margin-left:6px;}
-  .cols-guide .opt b::after{content:"可选";font-size:10px;color:#7c8894;background:#eef2f7;border-radius:2px;padding:0 5px;margin-left:6px;}
-  .err{background:#fdf1ef;border:1px solid #f3cfc8;color:#b4371f;border-radius:4px;padding:12px 16px;margin-bottom:14px;font-size:13px;line-height:1.8;display:none;}
-  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px;}
-  .kpi{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:13px 16px;position:relative;overflow:hidden;}
-  .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue-2);opacity:.85;}
-  .kpi b{display:block;font-size:21px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
-  .kpi b small{font-size:12px;color:#93a1ae;font-weight:400;margin-left:3px;}
-  .kpi span{display:block;margin-top:4px;font-size:12.5px;color:var(--muted);}
+  .err{max-width:900px;margin:0 auto 14px;background:#fdf1ef;border:1px solid #f3cfc8;color:#b4371f;border-radius:6px;padding:12px 16px;font-size:13px;display:none;}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 14px;position:relative;overflow:hidden;}
+  .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue-2);}
+  .kpi b{display:block;font-size:19px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;}
+  .kpi b small{font-size:12px;color:#93a1ae;font-weight:400;margin-left:2px;}
+  .kpi span{display:block;margin-top:3px;font-size:12.5px;color:var(--muted);}
   .kpi.warn::before{background:var(--amber);} .kpi.warn b{color:var(--amber);}
   .kpi.bad::before{background:var(--red);} .kpi.bad b{color:var(--red);}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:4px;margin-bottom:14px;}
-  .card-h{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid #f1f4f8;gap:12px;}
+
+  .card{background:#fff;border:1px solid var(--line);border-radius:6px;margin-bottom:14px;}
+  .card-h{display:flex;align-items:center;justify-content:space-between;padding:12px 15px;border-bottom:1px solid #f1f4f8;gap:12px;flex-wrap:wrap;}
   .card-h h2{font-size:14.5px;font-weight:600;}
   .card-h .note{font-size:12px;color:var(--muted);}
-  .card-b{padding:16px;}
-  .grid-2{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;}
-  .grid-2b{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
-  .trend{position:relative;height:250px;}
+  .card-b{padding:15px;}
+  .grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;}
+  .grid2b{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+
+  .trend{position:relative;height:240px;}
   canvas{display:block;width:100%;height:100%;}
-  .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);}
-  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px;}
-  .hbars{display:flex;flex-direction:column;gap:9px;}
-  .hbar{display:grid;grid-template-columns:104px 1fr 86px;align-items:center;gap:10px;font-size:12.5px;}
-  .hbar .nm{color:#4a5a6a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);}
+  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle;}
+
+  .hbars{display:flex;flex-direction:column;gap:8px;}
+  .hbar{display:grid;grid-template-columns:112px 1fr 90px;align-items:center;gap:10px;font-size:12.5px;}
+  .hbar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4a5a6a;}
   .hbar .track{height:9px;background:#f0f3f7;border-radius:5px;overflow:hidden;}
-  .hbar .fill{height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#69b3e4,#2f8fd8);transition:width .9s cubic-bezier(.2,.8,.2,1);}
+  .hbar .fill{height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#69b3e4,#2f8fd8);transition:width .8s cubic-bezier(.2,.8,.2,1);}
   .hbar .val{text-align:right;color:#3d4c5b;font-variant-numeric:tabular-nums;}
-  .cols{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:8px;}
+
+  .cols{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:6px;}
   .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;}
-  .col .bar{width:100%;max-width:34px;background:linear-gradient(180deg,#8fc9ee,#3a9ade);border-radius:2px 2px 0 0;height:0;transition:height .8s cubic-bezier(.2,.8,.2,1);}
+  .col .bar{width:100%;max-width:32px;background:linear-gradient(180deg,#8fc9ee,#3a9ade);border-radius:2px 2px 0 0;height:0;transition:height .8s;}
   .col .lb{font-size:10.5px;color:#93a1ae;white-space:nowrap;}
+
   table{width:100%;border-collapse:collapse;font-size:12.5px;}
-  thead th{background:#fafbfd;color:#5b6673;font-weight:600;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap;}
-  tbody td{padding:8px 12px;border-bottom:1px solid #f4f6f9;color:#3c4652;white-space:nowrap;}
+  thead th{position:sticky;top:0;background:#fafbfd;color:#5b6673;font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;}
+  tbody td{padding:8px 10px;border-bottom:1px solid #f4f6f9;color:#3c4652;white-space:nowrap;}
   tbody tr:hover{background:#f7fbff;}
-  .mini-table td,.mini-table th{padding:6px 10px;font-size:12px;}
   .tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:2px;line-height:18px;}
-  .tag.o{background:#fdf1e3;color:#c9761f;} .tag.r{background:#fdecea;color:#d1432f;} .tag.g{background:#e9f7ee;color:#2b9a53;}
-  .ins-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;}
-  .ins{border:1px solid var(--line);border-radius:4px;padding:12px 14px;text-align:center;}
-  .ins b{display:block;font-size:24px;font-weight:700;}
-  .ins span{font-size:12px;color:var(--muted);}
+  .tag.g{background:#e9f7ee;color:#2b9a53;} .tag.o{background:#fdf1e3;color:#c9761f;}
+  .tag.r{background:#fdecea;color:#d1432f;} .tag.b{background:#e8f4fd;color:#1683cf;}
+  .tag.gray{background:#f2f4f7;color:#7f8794;}
+
+  .ins-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+  .ins{border:1px solid var(--line);border-radius:6px;padding:12px;text-align:center;}
+  .ins b{display:block;font-size:22px;font-weight:700;}
+  .ins span{font-size:11.5px;color:var(--muted);}
   .ins.d30 b{color:var(--red);} .ins.d60 b{color:var(--amber);} .ins.d90 b{color:#4a5a6a;}
-  .search{height:30px;border:1px solid #d7dee6;border-radius:3px;padding:0 10px;font-size:13px;width:200px;font-family:inherit;}
+
+  .table-wrap{overflow:auto;max-height:520px;}
+  .search{height:30px;border:1px solid #d7dee6;border-radius:4px;padding:0 10px;font-size:13px;width:220px;}
   .search:focus{outline:none;border-color:var(--blue);}
-  .table-wrap{overflow:auto;max-height:420px;}
-  .foot{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);color:#96a2ae;font-size:12px;line-height:2;}
-  .foot code{background:#eef2f7;border-radius:3px;padding:1px 6px;font-family:Consolas,monospace;color:#4a5a6a;}
+  select.sel{height:30px;border:1px solid #d7dee6;border-radius:4px;padding:0 8px;font-size:13px;background:#fff;font-family:inherit;}
+  .foot{color:#9aa6b2;font-size:12px;line-height:2;margin-top:8px;}
   .tip-muted{color:#aab4bf;font-size:11.5px;}
+
   @media (max-width:1100px){
     .kpis{grid-template-columns:repeat(3,1fr);}
-    .grid-2,.grid-2b{grid-template-columns:1fr;}
-    .cols-guide{grid-template-columns:repeat(2,1fr);}
+    .grid2,.grid2b{grid-template-columns:1fr;}
+    .guide{grid-template-columns:repeat(2,1fr);}
   }
-  @media (max-width:640px){
+  @media (max-width:720px){
+    .side{width:150px;}
     .kpis{grid-template-columns:repeat(2,1fr);}
-    .page{padding:18px 14px 40px;}
-    .head h1{font-size:20px;}
-    .hbar{grid-template-columns:78px 1fr 70px;}
-    .ins-grid{grid-template-columns:1fr;}
-    .cols-guide{grid-template-columns:1fr;}
+    .ins-grid{grid-template-columns:repeat(2,1fr);}
   }
   @media print{
-    body{background:#fff;}
-    .head .acts,.search,.welcome{display:none;}
-    .card{break-inside:avoid;border-color:#dfe5ec;}
+    .side,.top,.welcome{display:none!important;}
+    .app{height:auto;}
+    .main{overflow:visible;padding:0;}
+    .card{break-inside:avoid;}
     .table-wrap{max-height:none;overflow:visible;}
   }
 </style>
 </head>
 <body>
-<div class="page">
-  <div class="head">
-    <div>
-      <h1 id="title">客运报表分析</h1>
-      <div class="sub" id="sub">上传售票明细，浏览器内直接生成分析报表，数据不出本机。</div>
-    </div>
-    <div class="acts">
-      <button id="btnFile">换一份数据</button>
-      <button id="btnSample">看示例数据</button>
-      <button id="btnSampleBig">看 6000 行示例</button>
-      <button id="btnPrint" disabled>打印 / 存 PDF</button>
-      <button id="btnCsv" disabled>导出汇总 CSV</button>
-    </div>
-  </div>
 
-  <div class="err" id="err"></div>
-
-  <div class="card welcome" id="welcome">
-    <div class="drop" id="drop">
-      <b>把 CSV 拖到这里，或点击选择文件</b>
-      <span>支持 UTF-8 / GBK，逗号或制表符分隔；文件只在你的浏览器里解析，不会上传</span>
-    </div>
-    <div class="cols-guide">
-      <div class="req"><b>日期</b><span>2026-12-01</span></div>
-      <div class="req"><b>线路</b><span>南昌—赣州</span></div>
-      <div class="req"><b>售票张数</b><span>48</span></div>
-      <div class="req"><b>售票金额</b><span>5664</span></div>
-      <div class="opt"><b>退票张数 / 金额</b><span>退票率与退票曲线</span></div>
-      <div class="opt"><b>发车时间</b><span>时段分布</span></div>
-      <div class="opt"><b>驾驶员</b><span>业绩排行（张数/金额/班次/退票率）</span></div>
-      <div class="opt"><b>车牌</b><span>车辆金额排行</span></div>
-      <div class="opt"><b>所属公司</b><span>分公司维度</span></div>
-      <div class="opt"><b>性别 / 年龄 / 准驾车型 / 证件到期</b><span>驾驶员画像</span></div>
-      <div class="opt"><b>车辆类型 / 座位</b><span>车辆画像</span></div>
-      <div class="opt"><b>保险到期</b><span>30/60/90 天到期预警</span></div>
-      <div class="opt"><b>班次号 / 乘车站点</b><span>班次统计与明细</span></div>
-    </div>
-    <div class="hint">
-      没有现成数据？点右上角「看示例数据」直接看效果。批量生成用命令行：
-      <code>python scripts/build_report.py --input 我的明细.csv --output 报表.html</code>
-    </div>
-  </div>
-
-  <div id="report" style="display:none">
-    <div class="kpis" id="kpis"></div>
-
-    <div class="card">
-      <div class="card-h"><h2>每日售票趋势</h2><div class="legend" id="trendLegend"></div></div>
-      <div class="card-b"><div class="trend"><canvas id="trendCv"></canvas></div></div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-h"><h2>线路售票金额排行</h2><span class="note">前 10 名，单位：元</span></div>
-        <div class="card-b"><div class="hbars" id="lineBars"></div></div>
-      </div>
-      <div class="card" id="lineRefundCard">
-        <div class="card-h"><h2>线路退票率</h2><span class="note">按售票金额排序</span></div>
-        <div class="card-b">
-          <table class="mini-table"><thead><tr><th>线路</th><th>售票</th><th>退票</th><th>退票率</th></tr></thead>
-          <tbody id="lineRefundBody"></tbody></table>
-        </div>
-      </div>
-    </div>
-
-    <div class="grid-2b">
-      <div class="card" id="driverCard">
-        <div class="card-h"><h2>驾驶员业绩</h2><span class="note">金额 TOP 8，含班次与退票率</span></div>
-        <div class="card-b">
-          <table class="mini-table"><thead><tr><th>驾驶员</th><th>年龄</th><th>准驾</th><th>售票</th><th>金额</th><th>班次</th><th>退票率</th></tr></thead>
-          <tbody id="driverBody"></tbody></table>
-        </div>
-      </div>
-      <div class="card" id="vehicleCard">
-        <div class="card-h"><h2>车辆售票金额</h2><span class="note">TOP 6，单位：元</span></div>
-        <div class="card-b"><div class="hbars" id="vehicleBars"></div></div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card" id="hourCard">
-        <div class="card-h"><h2>发车时段售票分布</h2><span class="note">单位：张</span></div>
-        <div class="card-b"><div class="cols" id="hourCols"></div></div>
-      </div>
-      <div class="card" id="monthlyCard">
-        <div class="card-h"><h2>月度售票趋势</h2><span class="note">单位：张</span></div>
-        <div class="card-b"><div class="trend" style="height:200px;"><canvas id="monthlyCv"></canvas></div></div>
-      </div>
-    </div>
-
-    <div class="grid-2b">
-      <div class="card" id="weekendCard">
-        <div class="card-h"><h2>工作日 / 周末</h2><span class="note">按日平均售票张数</span></div>
-        <div class="card-b"><div class="ins-grid" style="grid-template-columns:repeat(4,1fr)" id="wkGrid"></div></div>
-      </div>
-      <div class="card" id="licenseCard" style="display:none">
-        <div class="card-h"><h2>驾驶员证件到期</h2><span class="note">以数据最新日期为基准日</span></div>
-        <div class="card-b">
-          <table class="mini-table">
-            <thead><tr><th>驾驶员</th><th>年龄</th><th>准驾</th><th>证件到期</th><th>状态</th></tr></thead>
-            <tbody id="licBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <div class="card" id="insuranceCard" style="display:none">
-      <div class="card-h"><h2>车辆保险台账</h2><span class="note">以数据最新日期为基准日，按车辆去重</span></div>
-      <div class="card-b">
-        <div class="ins-grid" id="insGrid"></div>
-        <table class="mini-table" style="margin-top:14px">
-          <thead><tr><th>车牌</th><th>所属公司</th><th>车型</th><th>状态</th><th>保费（元）</th><th>保险到期</th><th>承保公司</th></tr></thead>
-          <tbody id="insBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-h">
-        <h2>明细预览</h2>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span class="note" id="previewNote"></span>
-          <input class="search" id="search" placeholder="搜索线路 / 驾驶员 / 车牌">
-        </div>
-      </div>
-      <div class="table-wrap"><table><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table></div>
-    </div>
-
-    <div class="foot">
-      本页面的解析与计算全部在浏览器本地完成，文件不会上传到任何服务器。
-      需要批量出报表时，用 <code>python scripts/build_report.py --input 明细.csv --output 报表.html</code> 得到可离线分享的单文件。
-      <div class="tip-muted">汇总按输入行原样累加，若源数据存在重复行或跨机构合并，请先核对口径。</div>
-    </div>
+<div class="top">
+  <div class="logo"><span class="mk">客</span><span>客运数据分析系统<small>PASSENGER ANALYTICS</small></span></div>
+  <div class="filemeta" id="filemeta" style="display:none"></div>
+  <div class="acts">
+    <button class="btn" id="btnFile">换一份数据</button>
+    <button class="btn" id="btnSample">示例数据</button>
+    <button class="btn" id="btnSampleBig">6000 行示例</button>
+    <button class="btn" id="btnSampleWage">含工资/实载率示例</button>
+    <button class="btn" id="btnPrint" disabled>打印 / PDF</button>
+    <button class="btn primary" id="btnCsv" disabled>导出汇总</button>
   </div>
 </div>
 
+<div class="app">
+  <aside class="side" id="side" style="display:none"></aside>
+  <main class="main" id="main">
+    <div class="err" id="err"></div>
+    <div class="welcome" id="welcome">
+      <div class="drop" id="drop">
+        <b>把 CSV 拖到这里，或点击选择文件</b>
+        <span>系统自动识别字段：能分析的字段生成分析菜单，身份证、手机号等唯一标识自动脱敏且不参与统计</span>
+      </div>
+      <div class="guide">
+        <div><b>日期 / 线路</b><span>决定趋势与线路分析</span></div>
+        <div><b>售票张数 / 金额</b><span>核心指标</span></div>
+        <div><b>驾驶员 / 车牌</b><span>生成人员与车辆门户</span></div>
+        <div><b>工资 / 实载率</b><span>有多少算多少，自动出菜单</span></div>
+      </div>
+      <div class="hint">没有现成数据？点右上角「示例数据」或「含工资/实载率示例」。<br>
+        数据只在浏览器本地解析，不上传；身份证、手机号等字段一律脱敏展示。</div>
+    </div>
+    <div id="view" style="display:none"></div>
+  </main>
+</div>
+
 <input type="file" id="file" accept=".csv,.tsv,.txt" hidden>
+<div id="tip" style="position:fixed;z-index:99;pointer-events:none;background:rgba(30,42,54,.92);color:#fff;font-size:12px;padding:6px 9px;border-radius:4px;line-height:1.6;opacity:0;transition:opacity .15s;white-space:nowrap;"></div>
 
 <script>
-/* ========== 列名映射（与 Python 版一致） ========== */
-const ALIASES = {
-  date:['日期','乘车日期','发车日期','date'],
-  line:['线路','线路名称','线路名','班线','line'],
-  tickets:['售票张数','售票数','销量','售票量','tickets'],
-  amount:['售票金额','售票额','金额','amount','营收'],
-  refund_tickets:['退票张数','退票数','refund_tickets'],
-  refund_amount:['退票金额','退款金额','refund_amount'],
-  hour:['发车时间','发车时刻','时刻','时间','hour'],
-  driver:['驾驶员','司机','司机姓名','driver'],
-  plate:['车牌','车牌号','车辆','plate'],
-  ticket_type:['票种','票类型','ticket_type'],
-  company:['所属公司','机构','分公司','company'],
-  driver_gender:['性别','driver_gender'],
-  driver_age:['年龄','driver_age'],
-  license_type:['准驾车型','驾照类型','license_type'],
-  license_expiry:['证件到期','从业资格证到期','证件有效期','license_expiry'],
-  vehicle_type:['车辆类型','车型','vehicle_type'],
-  seats:['座位','座位数','seats'],
-  insurance_expiry:['保险到期','保险有效期','insurance_expiry'],
-  insurance_status:['保险状态','是否在保','在保状态','insurance_status'],
-  premium:['保费','保险费','保险金额','premium'],
-  insurer:['保险公司','承保公司','insurance_company'],
-  bus_no:['班次号','车次','班次编号','bus_no'],
-  station:['乘车站点','上车站','station']
-};
-const LABELS = {date:'日期',line:'线路',tickets:'售票张数',amount:'售票金额',refund_tickets:'退票张数',
-  refund_amount:'退票金额',hour:'发车时间',driver:'驾驶员',plate:'车牌',ticket_type:'票种',company:'所属公司',
-  driver_gender:'性别',driver_age:'年龄',license_type:'准驾车型',license_expiry:'证件到期',vehicle_type:'车辆类型',
-  seats:'座位',insurance_expiry:'保险到期',insurance_status:'保险状态',premium:'保费',insurer:'保险公司',bus_no:'班次号',station:'乘车站点'};
-const REQUIRED = ['date','line','tickets','amount'];
-const norm = s => String(s || '').replace(/^\uFEFF/, '').replace(/[\s　]/g, '');
-function toNum(v){
-  const s = String(v == null ? '' : v).replace(/[,\s￥¥元]/g, '');
-  if (['', '-', '—', 'nan', 'None', 'null'].includes(s)) return 0;
+/* ========================= 1. 解析与字段识别 ========================= */
+const ID_PATTERN = /身份证|证件号|手机|电话|联系方式|银行卡|卡号|账号|票号|订单号|流水号|邮箱|住址|idcard|phone|mobile|email|order|ticket_no|card_no/i;
+const DATE_PATTERN = /^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}/;
+const RATIO_HINT = /率|比例|占比/;
+
+const norm = s => String(s == null ? '' : s).replace(/^\uFEFF/, '').trim();
+const toNum = v => {
+  const s = String(v == null ? '' : v).replace(/[,\s￥¥元%]/g, '');
+  if (s === '' || s === '-' || s === '—' || s === 'nan' || s === 'None') return 0;
   const n = Number(s);
   return isNaN(n) ? 0 : n;
-}
-function normDate(v){
-  const s = String(v || '').trim();
-  if (!s) return '';
+};
+const isNumLike = v => {
+  const s = String(v == null ? '' : v).replace(/[,\s￥¥元%]/g, '');
+  return s !== '' && !isNaN(Number(s));
+};
+const normDate = v => {
+  const s = norm(v);
   const m = s.match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
-  if (m) return m[1] + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0');
-  return s;
-}
+  return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : '';
+};
+const fmt = (n, d = 0) => Number(n || 0).toLocaleString('zh-CN', {minimumFractionDigits:d, maximumFractionDigits:d});
+const money = n => fmt(n, 2);
 
-/* ========== CSV 解析 ========== */
 function parseTable(text){
   const clean = text.replace(/^\uFEFF/, '');
   const firstLine = clean.split('\n', 1)[0];
   let delim = ',';
   ['\t', ',', ';', '|'].forEach(d => { if (firstLine.split(d).length > firstLine.split(delim).length) delim = d; });
-  const rows = [];
-  let row = [], cell = '', inQ = false;
+  const rows = []; let row = [], cell = '', inQ = false;
   for (let i = 0; i < clean.length; i++){
     const ch = clean[i];
     if (inQ){
       if (ch === '"' && clean[i+1] === '"'){ cell += '"'; i++; }
       else if (ch === '"') inQ = false;
       else cell += ch;
-    } else {
-      if (ch === '"') inQ = true;
-      else if (ch === delim){ row.push(cell); cell = ''; }
-      else if (ch === '\n'){ row.push(cell); rows.push(row); row = []; cell = ''; }
-      else if (ch === '\r'){ /* skip */ }
-      else cell += ch;
-    }
+    } else if (ch === '"') inQ = true;
+    else if (ch === delim){ row.push(cell); cell = ''; }
+    else if (ch === '\n'){ row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch !== '\r') cell += ch;
   }
   if (cell !== '' || row.length){ row.push(cell); rows.push(row); }
   return rows.filter(r => r.some(c => String(c).trim() !== ''));
 }
-function mapColumns(header){
-  const fields = header.map(norm);
-  const mapping = {};
-  Object.keys(ALIASES).forEach(key => {
-    let idx = fields.findIndex(f => ALIASES[key].some(a => f === norm(a)));
-    if (idx < 0) idx = fields.findIndex(f => ALIASES[key].some(a => norm(a) && f.includes(norm(a))));
-    if (idx >= 0 && !Object.values(mapping).includes(idx)) mapping[key] = idx;
+
+function profile(rows){
+  const header = rows[0].map(norm);
+  const body = rows.slice(1);
+  const cols = header.map((name, idx) => {
+    const vals = body.slice(0, 500).map(r => r[idx]).filter(v => String(v).trim() !== '');
+    const n = vals.length || 1;
+    const dateCnt = vals.filter(v => DATE_PATTERN.test(norm(v))).length;
+    const numCnt = vals.filter(isNumLike).length;
+    const distinct = new Set(vals.map(norm)).size;
+    let type = 'text';
+    if (ID_PATTERN.test(name)) type = 'id';
+    else if (dateCnt / n >= 0.7) type = 'date';
+    else if (numCnt / n >= 0.8){
+      type = 'number';
+      const maxAbs = Math.max.apply(null, vals.filter(isNumLike).map(v => Math.abs(toNum(v))).concat([0]));
+      if (RATIO_HINT.test(name) || (maxAbs > 0 && maxAbs <= 1.5)) type = 'ratio';
+    }
+    return {name, idx, type, distinct};
   });
-  return {mapping, fields};
+  return {
+    header, body, cols,
+    dateCol: cols.find(c => c.type === 'date') || null,
+    metrics: cols.filter(c => c.type === 'number' || c.type === 'ratio'),
+    dims: cols.filter(c => c.type === 'text' && c.distinct >= 2 && c.distinct <= 300),
+    ids: cols.filter(c => c.type === 'id')
+  };
 }
 
-/* ========== 计算（与 Python 版同口径） ========== */
-function computePayload(rows, header, mapping, title, source){
-  const need = REQUIRED.filter(k => !(k in mapping));
-  if (need.length){
-    throw new Error('缺少必需列：' + need.map(k => LABELS[k]).join('、') +
-      '。当前表头：' + header.join(' | ') + '。至少需要：日期、线路、售票张数、售票金额（中英文表头均可）。');
-  }
-  const body = rows.slice(1);
-  const byDay = {}, byMonth = {}, byLine = {}, byLineT = {};
-  const byHour = {}, byDriver = {}, byVehicle = {}, byType = {};
-  const insurSeen = new Set(), insurUpcoming = [];
-  const wkDay = [0, 0], wkEnd = [0, 0], wkDays = new Set(), endDays = new Set();
-  let loadSum = 0, loadCnt = 0;
-  const licLedger = {};
-  let totalT = 0, totalA = 0, refT = 0, refA = 0;
-  let hasRefund = false, hasHour = false, hasDriver = false, hasType = false;
-  const dates = [];
-  const lines = new Set(), drivers = new Set(), vehicles = new Set(), busnos = new Set();
+function maskValue(name, v){
+  const s = norm(v);
+  if (!s) return '';
+  if (/身份证|证件号|idcard/i.test(name)) return s.length >= 10 ? s.slice(0, 6) + '********' + s.slice(-4) : s.slice(0, 2) + '***';
+  if (/手机|电话|联系方式|phone|mobile/i.test(name)) return s.length >= 7 ? s.slice(0, 3) + '****' + s.slice(-4) : s.slice(0, 2) + '***';
+  if (/姓名|name/i.test(name)) return s.slice(0, 1) + '**';
+  return s.length > 4 ? s.slice(0, 2) + '***' + s.slice(-2) : '***';
+}
+
+/* ========================= 2. 聚合 ========================= */
+let S = null;
+
+function findCol(kw){ return S ? S.profile.cols.find(c => new RegExp(kw).test(c.name)) : null; }
+
+function computeAll(){
+  const P = S.profile, body = P.body;
+  const num = (r, c) => c ? toNum(r[c.idx]) : 0;
+  const str = (r, c) => c ? norm(r[c.idx]) : '';
+
+  const cT = findCol('售票张数|售票数|销量|^张数$');
+  const cA = findCol('售票金额|^金额$|营收|收入');
+  const cRT = findCol('退票张数|退票数');
+  const cRA = findCol('退票金额|退款金额');
+  const cLine = findCol('线路|班线');
+  const cDriver = findCol('驾驶员|司机');
+  const cPlate = findCol('车牌|车号');
+  const cType = findCol('票种|票类型');
+  const cHour = findCol('发车时间|发车时刻|^时刻$');
+  const cCompany = findCol('所属公司|分公司|机构');
+  const cSeats = findCol('座位');
+  const cLoad = findCol('实载率|上座率|满载率|载客率');
+  const cWage = findCol('工资|薪酬|薪资|月薪');
+  const cInsExp = findCol('保险到期');
+  const cInsStatus = findCol('保险状态|是否在保');
+  const cPremium = findCol('保费|保险费');
+  const cInsurer = findCol('保险公司|承保公司');
+  const cAge = findCol('年龄');
+  const cLic = findCol('准驾车型|驾照类型');
+  const cSex = findCol('性别');
+  const cVType = findCol('车辆类型|车型');
+  const cLicExp = findCol('证件到期|资格证到期');
+
+  const acc = {
+    tickets:0, amount:0, refundT:0, refundA:0,
+    byDay:{}, byMonth:{}, byLine:{}, byDriver:{}, byVehicle:{}, byType:{}, byHour:{}, byCompany:{},
+    loadSum:0, loadCnt:0,
+    lic:{}, lines:new Set(), drivers:new Set(), vehicles:new Set(), rows:body.length
+  };
 
   body.forEach(r => {
-    const get = k => (k in mapping ? String(r[mapping[k]] == null ? '' : r[mapping[k]]).trim() : '');
-    const d = normDate(get('date'));
-    const line = get('line') || '未标注线路';
-    const t = toNum(get('tickets'));
-    const a = toNum(get('amount'));
-    totalT += t; totalA += a;
-    if (!byDay[d]) byDay[d] = {t:0, a:0, rt:0};
-    byDay[d].t += t; byDay[d].a += a;
-    if (!byMonth[d.slice(0,7)]) byMonth[d.slice(0,7)] = {t:0, a:0};
-    byMonth[d.slice(0,7)].t += t; byMonth[d.slice(0,7)].a += a;
-    if (!byLine[line]) byLine[line] = {a:0, rt:0, ra:0};
-    byLine[line].a += a; byLine[line].rt += toNum(get('refund_tickets')); byLine[line].ra += toNum(get('refund_amount'));
-    byLineT[line] = (byLineT[line] || 0) + t;
-    if (d) dates.push(d);
+    const t = num(r, cT), a = num(r, cA);
+    const rt = num(r, cRT), ra = num(r, cRA);
+    acc.tickets += t; acc.amount += a; acc.refundT += rt; acc.refundA += ra;
+
+    const d = P.dateCol ? normDate(r[P.dateCol.idx]) : '';
     if (d){
-      const wd = new Date(d + 'T00:00:00').getDay();
-      if (wd === 0 || wd === 6){ wkEnd[0] += t; wkEnd[1] += a; endDays.add(d); }
-      else { wkDay[0] += t; wkDay[1] += a; wkDays.add(d); }
+      acc.byDay[d] = acc.byDay[d] || {t:0, a:0, rt:0};
+      acc.byDay[d].t += t; acc.byDay[d].a += a; acc.byDay[d].rt += rt;
+      const m = d.slice(0, 7);
+      acc.byMonth[m] = acc.byMonth[m] || {t:0, a:0};
+      acc.byMonth[m].t += t; acc.byMonth[m].a += a;
     }
-    const seatsN = toNum(get('seats'));
-    if (seatsN > 0 && t > 0){ loadSum += Math.min(t / seatsN, 1); loadCnt++; }
-    lines.add(line);
-    const bn = get('bus_no');
-    if (bn) busnos.add(bn);
-
-    if ('refund_tickets' in mapping || 'refund_amount' in mapping){
-      hasRefund = true;
-      byDay[d].rt += toNum(get('refund_tickets'));
-      refT += toNum(get('refund_tickets')); refA += toNum(get('refund_amount'));
+    const line = str(r, cLine) || (cLine ? '未填写' : '');
+    if (line){
+      acc.lines.add(line);
+      acc.byLine[line] = acc.byLine[line] || {t:0, a:0, rt:0};
+      acc.byLine[line].t += t; acc.byLine[line].a += a; acc.byLine[line].rt += rt;
     }
-    const hv = get('hour');
+    const drv = str(r, cDriver);
+    if (drv){
+      acc.drivers.add(drv);
+      const v = acc.byDriver[drv] = acc.byDriver[drv] || {t:0, a:0, trips:new Set(), rt:0, loadSum:0, loadN:0, wage:0, wageSet:false, age:'', lic:''};
+      v.t += t; v.a += a; v.rt += rt;
+      if (cAge && !v.age) v.age = str(r, cAge);
+      if (cLic && !v.lic) v.lic = str(r, cLic);
+      if (cWage && !v.wageSet){ v.wage = num(r, cWage); v.wageSet = true; }
+      if (cLoad){
+        const lv = num(r, cLoad);
+        if (lv > 0){ v.loadSum += (lv > 1.5 ? lv / 100 : lv); v.loadN++; }
+      }
+      const bn = findCol('班次号|车次');
+      if (bn && str(r, bn)) v.trips.add(str(r, bn));
+    }
+    const plate = str(r, cPlate);
+    if (plate){
+      acc.vehicles.add(plate);
+      const v = acc.byVehicle[plate] = acc.byVehicle[plate] || {t:0, a:0, type:'', seats:'', company:'', insExp:'', insStatus:'', premium:0, insurer:''};
+      v.t += t; v.a += a;
+      if (cVType && !v.type) v.type = str(r, cVType);
+      if (cSeats && !v.seats) v.seats = str(r, cSeats);
+      if (cCompany && !v.company) v.company = str(r, cCompany);
+      if (cInsExp && !v.insExp) v.insExp = normDate(r[cInsExp.idx]) || str(r, cInsExp);
+      if (cInsStatus && !v.insStatus) v.insStatus = str(r, cInsStatus);
+      if (cPremium && !v.premium) v.premium = num(r, cPremium);
+      if (cInsurer && !v.insurer) v.insurer = str(r, cInsurer);
+    }
+    const ty = str(r, cType);
+    if (ty) acc.byType[ty] = (acc.byType[ty] || 0) + a;
+    const hv = str(r, cHour);
     if (hv){
-      hasHour = true;
       const hh = parseInt(hv.slice(0, 2), 10);
-      if (!isNaN(hh)) byHour[hh] = (byHour[hh] || 0) + t;
+      if (!isNaN(hh)) acc.byHour[hh] = (acc.byHour[hh] || 0) + t;
     }
-    const dv = get('driver');
-    if (dv){
-      hasDriver = true;
-      drivers.add(dv);
-      if (!byDriver[dv]) byDriver[dv] = {t:0, a:0, trips:new Set(), rt:0, age:'', lic:''};
-      byDriver[dv].t += t; byDriver[dv].a += a;
-      const bn2 = get('bus_no');
-      if (bn2) byDriver[dv].trips.add(bn2);
-      byDriver[dv].rt += toNum(get('refund_tickets'));
-      if (!byDriver[dv].age) byDriver[dv].age = get('driver_age');
-      if (!byDriver[dv].lic) byDriver[dv].lic = get('license_type');
-      const le = get('license_expiry');
-      if (le && !licLedger[dv]){
-        const le2 = normDate(le);
-        if (/^\d{4}-\d{2}-\d{2}$/.test(le2))
-          licLedger[dv] = {expiry: le2, lic: get('license_type'), age: get('driver_age'), gender: get('driver_gender')};
-      }
+    const comp = str(r, cCompany);
+    if (comp){
+      acc.byCompany[comp] = acc.byCompany[comp] || {t:0, a:0, rt:0};
+      acc.byCompany[comp].t += t; acc.byCompany[comp].a += a; acc.byCompany[comp].rt += rt;
     }
-    const pv = get('plate');
-    if (pv){
-      vehicles.add(pv);
-      if (!byVehicle[pv]) byVehicle[pv] = {t:0, a:0};
-      byVehicle[pv].t += t; byVehicle[pv].a += a;
+    if (cSeats && t > 0){
+      const st = num(r, cSeats);
+      if (st > 0){ acc.loadSum += Math.min(t / st, 1); acc.loadCnt++; }
     }
-    const tv = get('ticket_type');
-    if (tv){ hasType = true; byType[tv] = (byType[tv] || 0) + a; }
-
-    const ie = get('insurance_expiry');
-    if (ie && pv && !insurSeen.has(pv)){
-      const dd = normDate(ie);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dd)){
-        insurSeen.add(pv);
-        insurUpcoming.push({date: dd, plate: pv, company: get('company') || '-',
-          statusRaw: get('insurance_status'), premium: toNum(get('premium')),
-          insurer: get('insurer') || '-', vtype: get('vehicle_type') || '-'});
-      }
+    if (cLoad){
+      const lv = num(r, cLoad);
+      if (lv > 0){ acc.loadSum += (lv > 1.5 ? lv / 100 : lv); acc.loadCnt++; }
     }
   });
 
-  const dayKeys = Object.keys(byDay).filter(Boolean).sort();
-  const monthKeys = Object.keys(byMonth).filter(Boolean).sort();
-  insurUpcoming.sort((x, y) => x.date < y.date ? -1 : 1);
-
-  const driverList = Object.entries(byDriver).sort((x, y) => y[1].a - x[1].a).slice(0, 8)
-    .map(([name, v]) => ({name, tickets: Math.round(v.t), amount: Math.round(v.a * 100) / 100,
-      trips: v.trips.size, refundRate: v.t ? Math.round(v.rt / v.t * 10000) / 100 : 0,
-      age: v.age || '', lic: v.lic || ''}));
-
-  const vehicleTop = Object.entries(byVehicle).sort((x, y) => y[1].a - x[1].a).slice(0, 6)
-    .map(([plate, v]) => ({plate, tickets: Math.round(v.t), amount: Math.round(v.a * 100) / 100}));
-
-  const lineRefund = Object.entries(byLine).sort((x, y) => y[1].a - x[1].a).slice(0, 8).map(([line, v]) => {
-    const lt = byLineT[line] || 0;
-    return {line, amount: Math.round(v.a * 100) / 100, tickets: Math.round(lt),
-      refundTickets: Math.round(v.rt), refundAmount: Math.round(v.ra * 100) / 100,
-      refundRate: lt ? Math.round(v.rt / lt * 10000) / 100 : 0};
-  });
-
-  let insSummary = null;
-  if (insurUpcoming.length){
-    const baseS = dates.length ? dates.slice().sort()[dates.length - 1] : new Date().toISOString().slice(0, 10);
-    const base = new Date(baseS + 'T00:00:00');
-    let insured = 0, expiring = 0, expired = 0, premiumTotal = 0, premiumCnt = 0;
-    insurUpcoming.forEach(it => {
-      const delta = Math.round((new Date(it.date + 'T00:00:00') - base) / 86400000);
-      let status = it.statusRaw;
-      if (!status) status = delta < 0 ? '已过期' : (delta <= 30 ? '待续保' : '在保');
-      it.status = status;
-      if (status === '已过期') expired++;
-      else if (status === '待续保' || (delta >= 0 && delta <= 30)) expiring++;
-      else insured++;
-      if (it.premium > 0){ premiumTotal += it.premium; premiumCnt++; }
+  if (cDriver && cLicExp){
+    const seen = new Set();
+    body.forEach(r => {
+      const nm = norm(r[cDriver.idx]);
+      if (!nm || seen.has(nm)) return;
+      const dd = normDate(r[cLicExp.idx]);
+      if (!dd) return;
+      seen.add(nm);
+      acc.lic[nm] = {expiry:dd, lic:cLic ? norm(r[cLic.idx]) : '', age:cAge ? norm(r[cAge.idx]) : ''};
     });
-    insSummary = {base: baseS, total: insurUpcoming.length, insured, expiring, expired,
-      n30: expiring, insuredRate: Math.round(insured / insurUpcoming.length * 1000) / 10,
-      premiumTotal: Math.round(premiumTotal * 100) / 100,
-      premiumAvg: premiumCnt ? Math.round(premiumTotal / premiumCnt * 100) / 100 : 0,
-      items: insurUpcoming.slice(0, 10)};
   }
 
-  let mom = {amount: null, tickets: null, prev: '', cur: ''};
-  if (monthKeys.length >= 2){
-    const curM = monthKeys[monthKeys.length - 1], prevM = monthKeys[monthKeys.length - 2];
-    const pa = byMonth[prevM].a, pt = byMonth[prevM].t;
-    const ca = byMonth[curM].a, ct = byMonth[curM].t;
-    mom = {amount: pa ? Math.round((ca - pa) / pa * 1000) / 10 : null,
-           tickets: pt ? Math.round((ct - pt) / pt * 1000) / 10 : null, prev: prevM, cur: curM};
-  }
-
-  const weekend = {
-    weekdayTickets: Math.round(wkDay[0]), weekendTickets: Math.round(wkEnd[0]),
-    weekdayAmount: Math.round(wkDay[1] * 100) / 100, weekendAmount: Math.round(wkEnd[1] * 100) / 100,
-    weekdayDays: wkDays.size, weekendDays: endDays.size,
-    avgWeekday: wkDays.size ? Math.round(wkDay[0] / wkDays.size) : 0,
-    avgWeekend: endDays.size ? Math.round(wkEnd[0] / endDays.size) : 0
+  S.acc = acc;
+  S.cols = {cT, cA, cRT, cRA, cLine, cDriver, cPlate, cType, cHour, cCompany, cSeats, cLoad, cWage,
+            cInsExp, cInsStatus, cPremium, cInsurer, cAge, cLic, cSex, cVType, cLicExp};
+  S.kpi = {
+    tickets:acc.tickets, amount:acc.amount, refundT:acc.refundT, refundA:acc.refundA,
+    avgPrice: acc.tickets ? acc.amount / acc.tickets : 0,
+    refundRate: acc.tickets ? acc.refundT / acc.tickets * 100 : 0,
+    lines:acc.lines.size, drivers:acc.drivers.size, vehicles:acc.vehicles.size,
+    load: acc.loadCnt ? acc.loadSum / acc.loadCnt * 100 : 0, rows:acc.rows
   };
 
-  let licenseSummary = null;
-  const licNames = Object.keys(licLedger);
-  if (licNames.length){
-    const baseS2 = dates.length ? dates.slice().sort()[dates.length - 1] : new Date().toISOString().slice(0, 10);
-    const base2 = new Date(baseS2 + 'T00:00:00');
-    let nExp = 0, n30 = 0, n60 = 0;
-    const items = licNames.map(name => {
-      const v = licLedger[name];
-      const delta = Math.round((new Date(v.expiry + 'T00:00:00') - base2) / 86400000);
-      if (delta < 0) nExp++; else if (delta <= 30) n30++; else if (delta <= 60) n60++;
-      return {name, expiry: v.expiry, lic: v.lic, age: v.age, gender: v.gender, delta};
-    }).sort((x, y) => x.expiry < y.expiry ? -1 : 1);
-    licenseSummary = {base: baseS2, total: items.length, expired: nExp, n30, n60, items: items.slice(0, 10)};
+  const insV = Object.entries(acc.byVehicle).filter(([k, v]) => v.insExp);
+  if (insV.length){
+    const baseS = Object.keys(acc.byDay).sort().pop() || new Date().toISOString().slice(0, 10);
+    const base = new Date(baseS + 'T00:00:00');
+    let insured = 0, expiring = 0, expired = 0, premium = 0, pn = 0;
+    insV.forEach(([k, v]) => {
+      const delta = Math.round((new Date(v.insExp + 'T00:00:00') - base) / 86400000);
+      let st = v.insStatus;
+      if (!st) st = delta < 0 ? '已过期' : (delta <= 30 ? '待续保' : '在保');
+      v.status = st;
+      if (st === '已过期') expired++; else if (st === '待续保') expiring++; else insured++;
+      if (v.premium > 0){ premium += v.premium; pn++; }
+    });
+    S.ins = {total:insV.length, insured, expiring, expired, premium, premiumAvg: pn ? premium / pn : 0,
+             insuredRate: insV.length ? insured / insV.length * 100 : 0, base: baseS};
+  } else S.ins = null;
+
+  const mk = Object.keys(acc.byMonth).sort();
+  S.mom = null;
+  if (mk.length >= 2){
+    const ca = acc.byMonth[mk[mk.length - 1]].a, pa = acc.byMonth[mk[mk.length - 2]].a;
+    if (pa > 0) S.mom = {v:(ca - pa) / pa * 100, prev:mk[mk.length - 2], cur:mk[mk.length - 1]};
   }
-
-  const previewKeysAll = ['date','line','hour','ticket_type','tickets','amount','refund_tickets',
-    'refund_amount','driver','plate','company','license_type','vehicle_type','insurance_expiry',
-    'insurance_status','premium','insurer','bus_no','station'];
-  const previewKeys = previewKeysAll.filter(k => k in mapping);
-
-  return {
-    title: title || '售票分析报表',
-    source: source || '未命名文件',
-    generated: new Date().toLocaleString('zh-CN', {hour12: false}).replace(/\//g, '-'),
-    rowCount: body.length,
-    dateRange: dates.length ? [dates.slice().sort()[0], dates.slice().sort()[dates.length - 1]] : ['', ''],
-    kpis: {
-      tickets: Math.round(totalT), amount: Math.round(totalA * 100) / 100,
-      refundTickets: Math.round(refT), refundAmount: Math.round(refA * 100) / 100,
-      avgPrice: totalT ? Math.round(totalA / totalT * 100) / 100 : 0,
-      refundRate: totalT ? Math.round(refT / totalT * 10000) / 100 : 0,
-      lines: lines.size, trips: busnos.size || body.length,
-      drivers: drivers.size, vehicles: vehicles.size,
-      insuredVehicles: insSummary ? insSummary.insured : 0,
-      insurancePremium: insSummary ? insSummary.premiumTotal : 0,
-      loadFactor: loadCnt ? Math.round(loadSum / loadCnt * 1000) / 10 : 0,
-      momTickets: mom.tickets, momAmount: mom.amount
-    },
-    hasRefund,
-    daily: {labels: dayKeys, tickets: dayKeys.map(d => Math.round(byDay[d].t)),
-      amount: dayKeys.map(d => Math.round(byDay[d].a * 100) / 100), refund: dayKeys.map(d => Math.round(byDay[d].rt))},
-    monthly: {labels: monthKeys, tickets: monthKeys.map(m => Math.round(byMonth[m].t)),
-      amount: monthKeys.map(m => Math.round(byMonth[m].a * 100) / 100), mom},
-    weekend,
-    license: licenseSummary,
-    lineTop: {labels: Object.entries(byLine).sort((x, y) => y[1].a - x[1].a).slice(0, 10).map(p => p[0]),
-      values: Object.entries(byLine).sort((x, y) => y[1].a - x[1].a).slice(0, 10).map(p => Math.round(p[1].a * 100) / 100)},
-    lineRefund,
-    driverTop: driverList.length ? driverList : null,
-    vehicleTop: vehicleTop.length ? vehicleTop : null,
-    typeShare: hasType ? {labels: Object.entries(byType).sort((x, y) => y[1] - x[1]).slice(0, 6).map(p => p[0]),
-      values: Object.entries(byType).sort((x, y) => y[1] - x[1]).slice(0, 6).map(p => Math.round(p[1] * 100) / 100)} : null,
-    hourDist: hasHour ? {labels: Object.keys(byHour).map(Number).sort((a, b) => a - b).map(h => h + '时'),
-      values: Object.keys(byHour).map(Number).sort((a, b) => a - b).map(h => Math.round(byHour[h]))} : null,
-    insurance: insSummary,
-    preview: {cols: previewKeys.map(k => LABELS[k]),
-      rows: body.slice(0, 150).map(r => previewKeys.map(k => { const v = r[mapping[k]]; return v == null ? '' : String(v).trim(); })),
-      limit: 150, total: body.length}
-  };
 }
 
-/* ========== 渲染 ========== */
-let current = null;
-const fmt = (n, d = 0) => Number(n).toLocaleString('zh-CN', {minimumFractionDigits: d, maximumFractionDigits: d});
-const money = n => fmt(n, 2);
-
-function renderHBars(el, data, isMoney){
-  if (!data || !data.labels.length){ el.innerHTML = '<div class="tip-muted">源数据没有对应字段，已跳过该图。</div>'; return; }
-  const max = Math.max.apply(null, data.values) || 1;
-  el.innerHTML = data.labels.map((lb, i) => {
-    const pct = Math.max(2, data.values[i] / max * 100);
-    const val = isMoney ? money(data.values[i]) : fmt(data.values[i]);
-    return '<div class="hbar"><span class="nm" title="' + lb + '">' + lb + '</span>' +
-      '<div class="track"><div class="fill" data-pct="' + pct + '"></div></div>' +
-      '<span class="val">' + val + '</span></div>';
-  }).join('');
-  requestAnimationFrame(() => el.querySelectorAll('.fill').forEach(f => f.style.width = f.dataset.pct + '%'));
+/* ========================= 3. 渲染工具 ========================= */
+function kpiCard(v, u, label, cls){
+  return `<div class="kpi ${cls || ''}"><b>${v}<small>${u || ''}</small></b><span>${label}</span></div>`;
+}
+function hbars(items, valFn, fmtFn, maxN){
+  if (!items.length) return '<div class="tip-muted">没有可用数据</div>';
+  const vals = items.map(valFn);
+  const max = Math.max.apply(null, vals) || 1;
+  return '<div class="hbars">' + items.slice(0, maxN || 10).map((it, i) => {
+    const v = vals[i];
+    const pct = Math.max(2, v / max * 100);
+    return `<div class="hbar"><span class="nm" title="${it.key}">${it.key}</span>
+      <div class="track"><div class="fill" data-p="${pct}"></div></div>
+      <span class="val">${fmtFn(v)}</span></div>`;
+  }).join('') + '</div>';
+}
+function animate(){
+  document.querySelectorAll('.fill[data-p]').forEach(f => f.style.width = f.dataset.p + '%');
+  document.querySelectorAll('.bar[data-h]').forEach(b => b.style.height = b.dataset.h + '%');
+}
+function tableHTML(cols, rows, empty){
+  if (!rows.length) return `<div class="tip-muted">${empty || '没有数据'}</div>`;
+  return '<table><thead><tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+}
+function statusTag(st){
+  const cls = st === '已过期' ? 'r' : (st === '待续保' ? 'o' : 'g');
+  return `<span class="tag ${cls}">${st}</span>`;
 }
 
-function renderAll(D){
-  current = D;
-  document.getElementById('welcome').style.display = 'none';
-  document.getElementById('report').style.display = '';
-  document.getElementById('title').textContent = D.title;
-  document.getElementById('sub').innerHTML =
-    '数据来源 <b>' + D.source + '</b> ｜ 数据行数 <b>' + fmt(D.rowCount) + '</b> ｜ 日期范围 <b>' +
-    (D.dateRange[0] ? D.dateRange[0] + ' ~ ' + D.dateRange[1] : '未识别') + '</b> ｜ 生成时间 <b>' + D.generated + '</b>';
-
-  const k = D.kpis;
-  const cards = [
-    {v: fmt(k.tickets), u:'张', l:'售票张数'},
-    {v: money(k.amount), u:'元', l:'售票金额'},
-    {v: fmt(k.refundTickets), u:'张', l:'退票张数'},
-    {v: money(k.refundAmount), u:'元', l:'退票金额'},
-    {v: money(k.avgPrice), u:'元', l:'客单价'},
-    {v: fmt(k.refundRate, 2), u:'%', l:'退票率', warn: k.refundRate > 8},
-    {v: fmt(k.lines), u:'条', l:'在营线路'},
-    {v: fmt(k.trips), u:'班', l:'班次数'},
-    {v: fmt(k.drivers), u:'人', l:'驾驶员数'},
-    {v: fmt(k.vehicles), u:'辆', l:'车辆数'},
-    {v: fmt(k.insuredVehicles), u:'辆', l:'在保车辆'},
-    {v: money(k.insurancePremium), u:'元', l:'保费合计'},
-    {v: fmt(k.loadFactor, 1), u:'%', l:'平均上座率'},
-    {v: (k.momAmount === null || k.momAmount === undefined) ? '—' : (k.momAmount > 0 ? '+' : '') + k.momAmount + '%', u:'', l:'金额环比', warn: k.momAmount < 0}
-  ];
-  document.getElementById('kpis').innerHTML = cards.map(c =>
-    '<div class="kpi' + (c.warn ? ' warn' : '') + '"><b>' + c.v + '<small>' + c.u + '</small></b><span>' + c.l + '</span></div>'
-  ).join('');
-
-  renderHBars(document.getElementById('lineBars'), D.lineTop, true);
-  renderHBars(document.getElementById('vehicleBars'), D.vehicleTop ? {labels: D.vehicleTop.map(x=>x.plate), values: D.vehicleTop.map(x=>x.amount)} : null, true);
-
-  (function(){
-    const body = document.getElementById('lineRefundBody');
-    if (!D.lineRefund || !D.lineRefund.length){ document.getElementById('lineRefundCard').style.display = 'none'; return; }
-    body.innerHTML = D.lineRefund.map(r =>
-      '<tr><td>' + r.line + '</td><td>' + fmt(r.tickets) + '</td><td>' + fmt(r.refundTickets) + '</td>' +
-      '<td><span class="tag ' + (r.refundRate > 8 ? 'r' : (r.refundRate > 5 ? 'o' : 'g')) + '">' + fmt(r.refundRate, 1) + '%</span></td></tr>'
-    ).join('');
-  })();
-
-  (function(){
-    const body = document.getElementById('driverBody');
-    if (!D.driverTop || !D.driverTop.length){ document.getElementById('driverCard').style.display = 'none'; return; }
-    body.innerHTML = D.driverTop.map(d =>
-      '<tr><td>' + d.name + '</td><td>' + (d.age || '-') + '</td><td>' + (d.lic || '-') + '</td><td>' + fmt(d.tickets) + '</td><td>' + money(d.amount) + '</td>' +
-      '<td>' + fmt(d.trips) + '</td><td><span class="tag ' + (d.refundRate > 8 ? 'r' : 'g') + '">' + fmt(d.refundRate, 1) + '%</span></td></tr>'
-    ).join('');
-  })();
-
-  (function(){
-    const el = document.getElementById('hourCols');
-    if (!D.hourDist){ document.getElementById('hourCard').style.display = 'none'; return; }
-    const max = Math.max.apply(null, D.hourDist.values) || 1;
-    el.innerHTML = D.hourDist.labels.map((lb, i) =>
-      '<div class="col"><div class="bar" data-h="' + Math.max(2, D.hourDist.values[i] / max * 100) + '"></div><span class="lb">' + lb + '</span></div>'
-    ).join('');
-    requestAnimationFrame(() => el.querySelectorAll('.bar').forEach(b => b.style.height = b.dataset.h + '%'));
-  })();
-
-  (function(){
-    const w = D.weekend;
-    if (!w || (!w.weekdayDays && !w.weekendDays)){ document.getElementById('weekendCard').style.display = 'none'; return; }
-    document.getElementById('wkGrid').innerHTML =
-      '<div class="ins d90"><b>' + fmt(w.avgWeekday) + '<small style="font-size:12px"> 张</small></b><span>工作日日均</span></div>' +
-      '<div class="ins d90"><b>' + fmt(w.avgWeekend) + '<small style="font-size:12px"> 张</small></b><span>周末日均</span></div>' +
-      '<div class="ins d60"><b>' + fmt(w.weekdayDays ? Math.round(w.weekdayAmount / w.weekdayDays) : 0) + '<small style="font-size:12px"> 元</small></b><span>工作日日均金额</span></div>' +
-      '<div class="ins d60"><b>' + fmt(w.weekendDays ? Math.round(w.weekendAmount / w.weekendDays) : 0) + '<small style="font-size:12px"> 元</small></b><span>周末日均金额</span></div>';
-  })();
-
-  (function(){
-    const l = D.license;
-    const card = document.getElementById('licenseCard');
-    if (!l || !l.items.length){ card.style.display = 'none'; return; }
-    card.style.display = '';
-    document.getElementById('licBody').innerHTML = l.items.map(it => {
-      const st = it.delta < 0 ? ['已过期', 'r'] : (it.delta <= 30 ? ['30 天内', 'o'] : (it.delta <= 60 ? ['60 天内', 'o'] : ['正常', 'g']));
-      return '<tr><td>' + it.name + '</td><td>' + (it.age || '-') + '</td><td>' + (it.lic || '-') + '</td>' +
-        '<td>' + it.expiry + '</td><td><span class="tag ' + st[1] + '">' + st[0] + '</span></td></tr>';
-    }).join('');
-  })();
-
-  (function(){
-    const ins = D.insurance;
-    const card = document.getElementById('insuranceCard');
-    if (!ins){ card.style.display = 'none'; return; }
-    card.style.display = '';
-    document.getElementById('insGrid').innerHTML =
-      '<div class="ins d30"><b>' + ins.insured + '<small style="font-size:12px"> 辆</small></b><span>在保（占比 ' + ins.insuredRate + '%）</span></div>' +
-      '<div class="ins d60"><b>' + ins.expiring + '<small style="font-size:12px"> 辆</small></b><span>30 天内待续保</span></div>' +
-      '<div class="ins d30"><b>' + ins.expired + '<small style="font-size:12px"> 辆</small></b><span>已过期</span></div>' +
-      '<div class="ins d90"><b>' + money(ins.premiumTotal) + '<small style="font-size:12px"> 元</small></b><span>保费合计</span></div>' +
-      '<div class="ins d90"><b>' + money(ins.premiumAvg) + '<small style="font-size:12px"> 元</small></b><span>件均保费</span></div>';
-    document.getElementById('insBody').innerHTML = ins.items.map(it =>
-      '<tr><td>' + it.plate + '</td><td>' + it.company + '</td><td>' + (it.vtype || '-') + '</td>' +
-      '<td><span class="tag ' + (it.status === '已过期' ? 'r' : (it.status === '待续保' ? 'o' : 'g')) + '">' + it.status + '</span></td>' +
-      '<td>' + money(it.premium) + '</td><td>' + it.date + '</td><td>' + (it.insurer || '-') + '</td></tr>'
-    ).join('');
-  })();
-
-  (function(){
-    const cols = D.preview.cols;
-    document.getElementById('thead').innerHTML = cols.map(c => '<th>' + c + '</th>').join('');
-    document.getElementById('previewNote').textContent = '展示前 ' + D.preview.limit + ' 行 / 共 ' + D.preview.total + ' 行';
-    function draw(keyword){
-      const kw = (keyword || '').trim().toLowerCase();
-      const rows = D.preview.rows.filter(r => !kw || r.join(' ').toLowerCase().includes(kw));
-      document.getElementById('tbody').innerHTML = rows.map(r =>
-        '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>'
-      ).join('') || '<tr><td colspan="' + cols.length + '" class="tip-muted" style="padding:18px">没有匹配的记录</td></tr>';
-    }
-    draw('');
-    document.getElementById('search').addEventListener('input', e => draw(e.target.value));
-  })();
-
-  drawTrend(document.getElementById('trendCv'), D.daily, '#2f8fd8', D.hasRefund && D.daily.refund.some(v => v > 0));
-  if (D.monthly && D.monthly.labels.length) drawTrend(document.getElementById('monthlyCv'), D.monthly, '#5ec0c0', false);
-
-  document.getElementById('btnPrint').disabled = false;
-  document.getElementById('btnCsv').disabled = false;
-  window.scrollTo({top: 0, behavior: 'smooth'});
-}
-
-/* ========== 折线 ========== */
-function niceMax(v){
-  if (v <= 0) return 10;
-  const mag = Math.pow(10, Math.floor(Math.log10(v)));
-  const n = v / mag;
-  let step = 10;
-  [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8].some(s => { if (n <= s){ step = s; return true; } return false; });
-  return step * mag;
-}
-function drawTrend(cv, d, color, hasRefund){
+function drawLine(cv, labels, values, color, values2){
+  if (!cv) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = cv.clientWidth, h = cv.clientHeight;
   cv.width = w * dpr; cv.height = h * dpr;
   const ctx = cv.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-
-  const pad = {l: 52, r: hasRefund ? 44 : 16, t: 16, b: 34};
+  const pad = {l:52, r:18, t:16, b:34};
   const left = pad.l, right = w - pad.r, top = pad.t, bottom = h - pad.b;
-  const n = d.labels.length || 1;
-  const maxV = niceMax(Math.max.apply(null, d.tickets) * 1.15 || 10);
-  const maxR = niceMax(Math.max.apply(null, d.refund) * 1.25 || 10);
+  const n = labels.length || 1;
+  const maxV = niceMax(Math.max.apply(null, values) * 1.12 || 10);
+  const xAt = i => left + (right - left) * (n === 1 ? .5 : i / (n - 1));
+  const yAt = v => bottom - (bottom - top) * (v / maxV);
 
   ctx.font = '11px -apple-system,"Microsoft YaHei",sans-serif';
   for (let i = 0; i <= 4; i++){
@@ -716,64 +460,406 @@ function drawTrend(cv, d, color, hasRefund){
     ctx.beginPath(); ctx.moveTo(left, Math.round(y) + .5); ctx.lineTo(right, Math.round(y) + .5); ctx.stroke();
     ctx.fillStyle = '#9aa3ad'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     ctx.fillText(fmt(maxV * i / 4), left - 8, y);
-    if (hasRefund){ ctx.textAlign = 'left'; ctx.fillStyle = '#c99a5f'; ctx.fillText(fmt(maxR * i / 4), right + 8, y); }
   }
-
-  const xAt = i => left + (right - left) * (n === 1 ? .5 : i / (n - 1));
-  const yAt = (v, mx) => bottom - (bottom - top) * (v / mx);
-
   const every = Math.ceil(n / Math.max(5, Math.floor(w / 80)));
-  ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#9aa3ad';
-  d.labels.forEach((lb, i) => {
+  labels.forEach((lb, i) => {
     if (i % every !== 0 && i !== n - 1) return;
+    ctx.fillStyle = '#9aa3ad'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     ctx.fillText(String(lb).slice(5), xAt(i), bottom + 9);
   });
 
   const grad = ctx.createLinearGradient(0, top, 0, bottom);
-  grad.addColorStop(0, 'rgba(47,143,216,.28)');
+  grad.addColorStop(0, 'rgba(47,143,216,.26)');
   grad.addColorStop(1, 'rgba(47,143,216,.02)');
-  ctx.beginPath();
-  ctx.moveTo(xAt(0), bottom);
-  d.tickets.forEach((v, i) => ctx.lineTo(xAt(i), yAt(v, maxV)));
-  ctx.lineTo(xAt(n - 1), bottom);
-  ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(xAt(0), bottom);
+  values.forEach((v, i) => ctx.lineTo(xAt(i), yAt(v)));
+  ctx.lineTo(xAt(n - 1), bottom); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
 
   ctx.beginPath();
-  d.tickets.forEach((v, i) => i ? ctx.lineTo(xAt(i), yAt(v, maxV)) : ctx.moveTo(xAt(i), yAt(v, maxV)));
+  values.forEach((v, i) => i ? ctx.lineTo(xAt(i), yAt(v)) : ctx.moveTo(xAt(i), yAt(v)));
   ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
-
-  d.tickets.forEach((v, i) => {
-    ctx.beginPath(); ctx.arc(xAt(i), yAt(v, maxV), 2.4, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
+  values.forEach((v, i) => {
+    ctx.beginPath(); ctx.arc(xAt(i), yAt(v), 2.3, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
   });
 
-  if (hasRefund){
+  if (values2 && values2.some(v => v > 0)){
+    const max2 = niceMax(Math.max.apply(null, values2) * 1.2 || 10);
     ctx.beginPath();
-    d.refund.forEach((v, i) => i ? ctx.lineTo(xAt(i), yAt(v, maxR)) : ctx.moveTo(xAt(i), yAt(v, maxR)));
-    ctx.strokeStyle = '#e08a2e'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]); ctx.stroke();
+    values2.forEach((v, i) => {
+      const y = bottom - (bottom - top) * (v / max2);
+      i ? ctx.lineTo(xAt(i), y) : ctx.moveTo(xAt(i), y);
+    });
+    ctx.strokeStyle = '#e08a2e'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]); ctx.stroke();
     ctx.setLineDash([]);
   }
 
-  cv.onmousemove = function(e){
+  cv.onmousemove = e => {
     const rect = cv.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     let idx = Math.round((mx - left) / ((right - left) / Math.max(n - 1, 1)));
     idx = Math.min(Math.max(idx, 0), n - 1);
-    showTip(e.clientX, e.clientY, d.labels[idx] + '<br>售票 ' + fmt(d.tickets[idx]) + ' 张' + (hasRefund ? '<br>退票 ' + fmt(d.refund[idx]) + ' 张' : ''));
+    showTip(e.clientX, e.clientY, `${labels[idx]}<br>${fmt(values[idx])}${values2 ? '<br>退票 ' + fmt(values2[idx]) : ''}`);
   };
   cv.onmouseleave = hideTip;
 }
+function niceMax(v){
+  if (v <= 0) return 10;
+  const mag = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / mag;
+  let step = 10;
+  [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8].some(s => { if (n <= s){ step = s; return true; } return false; });
+  return step * mag;
+}
+function showTip(x, y, html){
+  const t = document.getElementById('tip');
+  t.innerHTML = html; t.style.left = (x + 14) + 'px'; t.style.top = (y - 8) + 'px'; t.style.opacity = 1;
+}
+function hideTip(){ document.getElementById('tip').style.opacity = 0; }
 
-/* ========== 提示层 ========== */
-const tipEl = document.createElement('div');
-tipEl.style.cssText = 'position:fixed;z-index:99;pointer-events:none;background:rgba(30,42,54,.92);color:#fff;' +
-  'font-size:12px;padding:6px 9px;border-radius:3px;line-height:1.6;opacity:0;transition:opacity .15s;white-space:nowrap;';
-document.body.appendChild(tipEl);
-function showTip(x, y, html){ tipEl.innerHTML = html; tipEl.style.left = (x + 14) + 'px'; tipEl.style.top = (y - 8) + 'px'; tipEl.style.opacity = 1; }
-function hideTip(){ tipEl.style.opacity = 0; }
+/* ========================= 4. 菜单 ========================= */
+const VIEWS = [];
+function buildNav(){
+  const P = S.profile, c = S.cols;
+  VIEWS.length = 0;
+  VIEWS.push({id:'overview', name:'总览', group:'分析'});
+  if (P.dateCol) VIEWS.push({id:'trend', name:'趋势分析', group:'分析'});
+  if (c.cLine) VIEWS.push({id:'line', name:'线路分析', group:'分析'});
+  if (c.cDriver) VIEWS.push({id:'driver', name:'驾驶员分析', group:'资源'});
+  if (c.cPlate) VIEWS.push({id:'vehicle', name:'车辆分析', group:'资源'});
+  if (S.ins) VIEWS.push({id:'insurance', name:'保险台账', group:'资源'});
+  if (c.cWage) VIEWS.push({id:'wage', name:'工资分析', group:'资源'});
+  if (c.cLoad || c.cSeats) VIEWS.push({id:'load', name:'实载率分析', group:'分析'});
+  if (c.cType) VIEWS.push({id:'type', name:'票种分析', group:'分析'});
+  if (c.cHour) VIEWS.push({id:'hour', name:'时段分析', group:'分析'});
+  if (c.cCompany) VIEWS.push({id:'company', name:'公司分析', group:'分析'});
+  VIEWS.push({id:'custom', name:'自定义分析', group:'工具'});
+  VIEWS.push({id:'detail', name:'数据明细', group:'工具'});
 
-/* ========== 文件读取 ========== */
+  const groups = {};
+  VIEWS.forEach(v => { (groups[v.group] = groups[v.group] || []).push(v); });
+  let html = '';
+  Object.keys(groups).forEach(g => {
+    html += `<div class="grp">${g}</div>`;
+    groups[g].forEach(v => { html += `<div class="nav" data-v="${v.id}"><span class="dot"></span>${v.name}</div>`; });
+  });
+  const side = document.getElementById('side');
+  side.innerHTML = html;
+  side.querySelectorAll('.nav').forEach(el => el.addEventListener('click', () => go(el.dataset.v)));
+}
+
+let curView = 'overview';
+function go(id){
+  curView = id;
+  document.querySelectorAll('.nav').forEach(n => n.classList.toggle('on', n.dataset.v === id));
+  document.getElementById('view').innerHTML = render(id);
+  animate();
+  if (id === 'overview' || id === 'trend') drawTrend();
+  if (id === 'custom') bindCustom();
+  if (id === 'detail') bindDetailSearch();
+  document.querySelector('.main').scrollTop = 0;
+}
+
+/* ========================= 5. 视图 ========================= */
+function kpiRow(){
+  const k = S.kpi;
+  let h = kpiCard(fmt(k.tickets), '张', '售票张数') + kpiCard(money(k.amount), '元', '售票金额');
+  if (S.cols.cRT) h += kpiCard(fmt(k.refundT), '张', '退票张数') + kpiCard(money(k.refundA), '元', '退票金额');
+  h += kpiCard(money(k.avgPrice), '元', '客单价') + kpiCard(fmt(k.refundRate, 2), '%', '退票率', k.refundRate > 8 ? 'warn' : '');
+  if (k.lines) h += kpiCard(fmt(k.lines), '条', '线路数');
+  if (k.drivers) h += kpiCard(fmt(k.drivers), '人', '驾驶员数');
+  if (k.vehicles) h += kpiCard(fmt(k.vehicles), '辆', '车辆数');
+  if (S.ins) h += kpiCard(fmt(S.ins.insured), '辆', '在保车辆') + kpiCard(money(S.ins.premium), '元', '保费合计');
+  if (k.load) h += kpiCard(fmt(k.load, 1), '%', '平均实载率');
+  if (S.mom) h += kpiCard((S.mom.v > 0 ? '+' : '') + fmt(S.mom.v, 1) + '%', '', '金额环比', S.mom.v < 0 ? 'warn' : '');
+  return `<div class="kpis">${h}</div>`;
+}
+
+function render(id){
+  const P = S.profile, c = S.cols, acc = S.acc;
+  const name = (VIEWS.find(v => v.id === id) || {}).name || '';
+  const crumb = `<div class="crumb">客运数据分析 / <b>${name}</b></div>`;
+
+  if (id === 'overview'){
+    const lineItems = Object.entries(acc.byLine).map(([k, v]) => ({key:k, ...v})).sort((a, b) => b.a - a.a).slice(0, 8);
+    const drvItems = Object.entries(acc.byDriver).map(([k, v]) => ({key:k, ...v})).sort((a, b) => b.a - a.a).slice(0, 6);
+    return crumb + kpiRow() +
+      `<div class="card"><div class="card-h"><h2>每日趋势</h2><div class="legend"><span><i style="background:#2f8fd8"></i>售票张数</span><span><i style="background:#e08a2e"></i>退票张数</span></div></div>
+        <div class="card-b"><div class="trend"><canvas id="trendCv"></canvas></div></div></div>
+      <div class="grid2">
+        <div class="card"><div class="card-h"><h2>线路金额 TOP8</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(lineItems, x => x.a, money)}</div></div>
+        <div class="card"><div class="card-h"><h2>驾驶员金额 TOP6</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(drvItems, x => x.a, money)}</div></div>
+      </div>` +
+      (P.ids.length ? `<div class="card"><div class="card-h"><h2>隐私字段处理</h2><span class="note">已脱敏，不参与统计</span></div>
+        <div class="card-b"><div class="tip-muted">检测到 ${P.ids.map(x => x.name).join('、')}，这些字段只在明细中脱敏展示，不进入任何分析口径。</div></div></div>` : '');
+  }
+
+  if (id === 'trend'){
+    const mk = Object.keys(acc.byMonth).sort();
+    const dayCount = m => Object.keys(acc.byDay).filter(d => d.slice(0, 7) === m).length || 1;
+    return crumb + kpiRow() +
+      `<div class="card"><div class="card-h"><h2>每日售票张数</h2><span class="note">${P.dateCol ? P.dateCol.name : ''}</span></div>
+        <div class="card-b"><div class="trend" style="height:280px"><canvas id="trendCv"></canvas></div></div></div>
+      <div class="card"><div class="card-h"><h2>月度汇总</h2><span class="note">单位：张 / 元</span></div>
+        <div class="card-b">${tableHTML(['月份', '售票张数', '售票金额', '日均张数'],
+          mk.map(m => [m, fmt(acc.byMonth[m].t), money(acc.byMonth[m].a), fmt(acc.byMonth[m].t / dayCount(m))]))}</div></div>`;
+  }
+
+  if (id === 'line'){
+    const items = Object.entries(acc.byLine).map(([k, v]) => ({key:k, ...v})).sort((a, b) => b.a - a.a);
+    return crumb + `<div class="kpis">${kpiCard(fmt(acc.lines.size), '条', '线路数')}${kpiCard(fmt(items.reduce((s, x) => s + x.t, 0)), '张', '总售票')}${kpiCard(money(items.reduce((s, x) => s + x.a, 0)), '元', '总金额')}</div>` +
+      `<div class="grid2">
+        <div class="card"><div class="card-h"><h2>线路金额排行</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(items, x => x.a, money, 10)}</div></div>
+        <div class="card"><div class="card-h"><h2>线路客单价</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(items.filter(x => x.t), x => x.a / x.t, money, 10)}</div></div>
+      </div>
+      <div class="card"><div class="card-h"><h2>线路明细</h2><span class="note">共 ${items.length} 条</span></div>
+        <div class="card-b table-wrap">${tableHTML(['线路', '售票张数', '金额', '客单价', '退票率'],
+          items.map(x => [x.key, fmt(x.t), money(x.a), money(x.t ? x.a / x.t : 0),
+            `<span class="tag ${x.t && x.rt / x.t > 0.08 ? 'r' : 'g'}">${x.t ? fmt(x.rt / x.t * 100, 1) : 0}%</span>`]))}</div></div>`;
+  }
+
+  if (id === 'driver'){
+    const items = Object.entries(acc.byDriver).map(([k, v]) => ({key:k, ...v})).sort((a, b) => b.a - a.a);
+    const hasWage = !!c.cWage;
+    const cols = ['驾驶员', '年龄', '准驾', '售票张数', '金额', '班次', '退票率', '实载率'];
+    if (hasWage) cols.push('工资', '工资/金额比');
+    const rows = items.map(d => {
+      const row = [d.key, d.age || '-', d.lic || '-', fmt(d.t), money(d.a), d.trips.size || '-',
+        `<span class="tag ${d.t && d.rt / d.t > 0.08 ? 'r' : 'g'}">${d.t ? fmt(d.rt / d.t * 100, 1) : 0}%</span>`,
+        d.loadN ? fmt(d.loadSum / d.loadN * 100, 1) + '%' : '-'];
+      if (hasWage){
+        row.push(d.wage ? money(d.wage) : '-');
+        row.push(d.wage && d.a ? fmt(d.wage / d.a * 100, 1) + '%' : '-');
+      }
+      return row;
+    });
+    const withWage = items.filter(d => d.wage > 0);
+    return crumb + `<div class="kpis">${kpiCard(fmt(acc.drivers.size), '人', '驾驶员数')}${kpiCard(fmt(items.reduce((s, x) => s + x.t, 0)), '张', '总售票')}${kpiCard(items.length ? money(items.reduce((s, x) => s + x.a, 0) / items.length) : '-', '元', '人均金额')}${hasWage ? kpiCard(withWage.length ? money(withWage.reduce((s, x) => s + x.wage, 0) / withWage.length) : '-', '元', '人均工资') : ''}</div>` +
+      `<div class="grid2">
+        <div class="card"><div class="card-h"><h2>驾驶员金额排行</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(items, x => x.a, money, 8)}</div></div>
+        <div class="card"><div class="card-h"><h2>驾驶员售票张数</h2><span class="note">单位：张</span></div><div class="card-b">${hbars(items, x => x.t, n => fmt(n), 8)}</div></div>
+      </div>
+      <div class="card"><div class="card-h"><h2>驾驶员业绩明细</h2><span class="note">共 ${items.length} 人${hasWage ? '，含工资字段' : ''}</span></div>
+        <div class="card-b table-wrap">${tableHTML(cols, rows)}</div></div>` +
+      (Object.keys(acc.lic).length ? (() => {
+        const base = Object.keys(acc.byDay).sort().pop() || new Date().toISOString().slice(0, 10);
+        const b = new Date(base + 'T00:00:00');
+        const rows2 = Object.entries(acc.lic).map(([nm, v]) => {
+          const delta = Math.round((new Date(v.expiry + 'T00:00:00') - b) / 86400000);
+          const st = delta < 0 ? '已过期' : (delta <= 30 ? '30 天内' : (delta <= 60 ? '60 天内' : '正常'));
+          const cls = st === '已过期' ? 'r' : (st === '正常' ? 'g' : 'o');
+          return [nm, v.age || '-', v.lic || '-', v.expiry, `<span class="tag ${cls}">${st}</span>`];
+        });
+        return `<div class="card"><div class="card-h"><h2>证件到期</h2><span class="note">以数据最新日期为基准</span></div>
+          <div class="card-b table-wrap">${tableHTML(['驾驶员', '年龄', '准驾', '证件到期', '状态'], rows2)}</div></div>`;
+      })() : '');
+  }
+
+  if (id === 'vehicle'){
+    const items = Object.entries(acc.byVehicle).map(([k, v]) => ({key:k, ...v})).sort((a, b) => b.a - a.a);
+    return crumb + `<div class="kpis">${kpiCard(fmt(acc.vehicles.size), '辆', '车辆数')}${kpiCard(fmt(items.reduce((s, x) => s + x.t, 0)), '张', '总售票')}${kpiCard(money(items.reduce((s, x) => s + x.a, 0)), '元', '总金额')}${S.ins ? kpiCard(fmt(S.ins.insuredRate, 1), '%', '在保率') : ''}</div>` +
+      `<div class="grid2">
+        <div class="card"><div class="card-h"><h2>车辆金额排行</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(items, x => x.a, money, 8)}</div></div>
+        <div class="card"><div class="card-h"><h2>车辆张数排行</h2><span class="note">单位：张</span></div><div class="card-b">${hbars(items, x => x.t, n => fmt(n), 8)}</div></div>
+      </div>
+      <div class="card"><div class="card-h"><h2>车辆台账</h2><span class="note">共 ${items.length} 辆</span></div>
+        <div class="card-b table-wrap">${tableHTML(['车牌', '车型', '座位', '所属公司', '售票张数', '金额', '保险状态', '保费'],
+          items.map(v => [v.key, v.type || '-', v.seats || '-', v.company || '-', fmt(v.t), money(v.a),
+            v.insExp ? statusTag(v.status || '在保') : '-', v.premium ? money(v.premium) : '-']))}</div></div>`;
+  }
+
+  if (id === 'insurance'){
+    const items = Object.entries(acc.byVehicle).filter(([k, v]) => v.insExp)
+      .map(([k, v]) => ({key:k, ...v})).sort((a, b) => a.insExp < b.insExp ? -1 : 1);
+    const s = S.ins;
+    return crumb + `<div class="card"><div class="card-h"><h2>保险概览</h2><span class="note">基准日 ${s.base}，按车辆去重</span></div>
+      <div class="card-b"><div class="ins-grid">
+        <div class="ins d30"><b>${s.insured}</b><span>在保</span></div>
+        <div class="ins d60"><b>${s.expiring}</b><span>30 天内待续保</span></div>
+        <div class="ins d30"><b>${s.expired}</b><span>已过期</span></div>
+        <div class="ins d90"><b>${money(s.premium)}</b><span>保费合计（元）</span></div>
+        <div class="ins d90"><b>${money(s.premiumAvg)}</b><span>件均保费（元）</span></div>
+      </div></div></div>
+      <div class="card"><div class="card-h"><h2>保险台账</h2><span class="note">按到期日排序</span></div>
+        <div class="card-b table-wrap">${tableHTML(['车牌', '所属公司', '车型', '保险状态', '保费', '保险到期', '承保公司'],
+          items.map(v => [v.key, v.company || '-', v.type || '-', statusTag(v.status || '在保'),
+            v.premium ? money(v.premium) : '-', v.insExp, v.insurer || '-']))}</div></div>`;
+  }
+
+  if (id === 'wage'){
+    const items = Object.entries(acc.byDriver).filter(([k, v]) => v.wage > 0)
+      .map(([k, v]) => ({key:k, wage:v.wage, amount:v.a})).sort((a, b) => b.wage - a.wage);
+    const totalWage = items.reduce((s, x) => s + x.wage, 0);
+    const totalAmt = items.reduce((s, x) => s + x.amount, 0);
+    return crumb + `<div class="kpis">${kpiCard(fmt(items.length), '人', '有工资记录')}${kpiCard(money(totalWage), '元', '工资合计')}${kpiCard(items.length ? money(totalWage / items.length) : '-', '元', '人均工资')}${kpiCard(totalAmt ? fmt(totalWage / totalAmt * 100, 1) + '%' : '-', '', '工资/营收比')}</div>` +
+      `<div class="grid2">
+        <div class="card"><div class="card-h"><h2>工资排行</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(items, x => x.wage, money, 10)}</div></div>
+        <div class="card"><div class="card-h"><h2>人均售票金额</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(items, x => x.amount, money, 10)}</div></div>
+      </div>
+      <div class="card"><div class="card-h"><h2>工资明细</h2></div>
+        <div class="card-b table-wrap">${tableHTML(['驾驶员', '工资', '售票金额', '工资/金额比'],
+          items.map(x => [x.key, money(x.wage), money(x.amount), x.amount ? fmt(x.wage / x.amount * 100, 1) + '%' : '-']))}</div></div>`;
+  }
+
+  if (id === 'load'){
+    const usingCol = !!c.cLoad;
+    const dist = [0, 0, 0, 0, 0];
+    let sum = 0, cnt = 0;
+    const push = p => {
+      sum += p; cnt++;
+      if (p < 40) dist[0]++; else if (p < 60) dist[1]++; else if (p < 80) dist[2]++; else if (p < 95) dist[3]++; else dist[4]++;
+    };
+    if (usingCol){
+      P.body.forEach(r => { const lv = toNum(r[c.cLoad.idx]); if (lv > 0) push(lv > 1.5 ? lv : lv * 100); });
+    } else if (c.cSeats && c.cT){
+      P.body.forEach(r => {
+        const st = toNum(r[c.cSeats.idx]), t = toNum(r[c.cT.idx]);
+        if (st > 0 && t > 0) push(Math.min(t / st, 1) * 100);
+      });
+    }
+    const avg = cnt ? sum / cnt : 0;
+    const maxD = Math.max.apply(null, dist) || 1;
+    return crumb + `<div class="kpis">${kpiCard(fmt(avg, 1), '%', usingCol ? '平均实载率（源字段）' : '平均实载率（估算）')}${kpiCard(fmt(cnt), '条', '有效记录')}</div>` +
+      `<div class="card"><div class="card-h"><h2>实载率分布</h2><span class="note">按记录数分档</span></div>
+        <div class="card-b"><div class="cols">
+          ${[['<40%', dist[0]], ['40-60%', dist[1]], ['60-80%', dist[2]], ['80-95%', dist[3]], ['≥95%', dist[4]]].map(([lb, n]) =>
+            `<div class="col"><div class="bar" data-h="${Math.max(2, n / maxD * 100)}"></div><span class="lb">${lb}</span><span class="tip-muted">${n}</span></div>`).join('')}
+        </div></div></div>
+      <div class="card"><div class="card-h"><h2>说明</h2></div><div class="card-b">
+        <div class="tip-muted">${usingCol ? '使用源表的实载率字段（小数或百分数均可识别）。' : '源表没有实载率字段，按「售票张数 ÷ 座位数」估算，受中途上下客影响，仅作参考。'}</div>
+      </div></div>`;
+  }
+
+  if (id === 'type'){
+    const items = Object.entries(acc.byType).map(([k, v]) => ({key:k, v})).sort((a, b) => b.v - a.v);
+    const total = items.reduce((s, x) => s + x.v, 0);
+    return crumb + `<div class="kpis">${kpiCard(fmt(items.length), '种', '票种数')}${kpiCard(money(total), '元', '金额合计')}</div>` +
+      `<div class="grid2">
+        <div class="card"><div class="card-h"><h2>票种金额</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(items, x => x.v, money)}</div></div>
+        <div class="card"><div class="card-h"><h2>票种明细</h2></div><div class="card-b">${tableHTML(['票种', '金额', '占比'],
+          items.map(x => [x.key, money(x.v), fmt(total ? x.v / total * 100 : 0, 1) + '%']))}</div></div>
+      </div>`;
+  }
+
+  if (id === 'hour'){
+    const keys = Object.keys(acc.byHour).map(Number).sort((a, b) => a - b);
+    const max = Math.max.apply(null, keys.map(k => acc.byHour[k])) || 1;
+    return crumb + `<div class="card"><div class="card-h"><h2>发车时段售票分布</h2><span class="note">单位：张</span></div>
+      <div class="card-b"><div class="cols">${keys.map(h =>
+        `<div class="col"><div class="bar" data-h="${Math.max(2, acc.byHour[h] / max * 100)}"></div><span class="lb">${h}时</span></div>`).join('')}</div></div></div>
+      <div class="card"><div class="card-h"><h2>时段明细</h2></div>
+        <div class="card-b">${tableHTML(['时段', '售票张数'], keys.map(h => [h + '时', fmt(acc.byHour[h])]))}</div></div>`;
+  }
+
+  if (id === 'company'){
+    const items = Object.entries(acc.byCompany).map(([k, v]) => ({key:k, ...v})).sort((a, b) => b.a - a.a);
+    return crumb + `<div class="kpis">${kpiCard(fmt(items.length), '家', '分公司数')}${kpiCard(money(items.reduce((s, x) => s + x.a, 0)), '元', '总金额')}</div>` +
+      `<div class="grid2">
+        <div class="card"><div class="card-h"><h2>分公司金额</h2><span class="note">单位：元</span></div><div class="card-b">${hbars(items, x => x.a, money)}</div></div>
+        <div class="card"><div class="card-h"><h2>分公司明细</h2></div>
+          <div class="card-b table-wrap">${tableHTML(['分公司', '张数', '金额', '退票率'],
+            items.map(x => [x.key, fmt(x.t), money(x.a), x.t ? fmt(x.rt / x.t * 100, 1) + '%' : '-']))}</div></div>
+      </div>`;
+  }
+
+  if (id === 'custom'){
+    const dims = P.dims, metrics = P.metrics;
+    if (!dims.length || !metrics.length){
+      return crumb + `<div class="card"><div class="card-b"><div class="tip-muted">当前数据缺少可用于自定义分析的分类字段或数值字段。</div></div></div>`;
+    }
+    return crumb + `<div class="card"><div class="card-h"><h2>自定义分析</h2><span class="note">任选维度与指标</span></div>
+      <div class="card-b" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <select class="sel" id="dimSel">${dims.map(x => `<option value="${x.idx}">${x.name}</option>`).join('')}</select>
+        <select class="sel" id="metSel">${metrics.map(x => `<option value="${x.idx}">${x.name}</option>`).join('')}</select>
+        <select class="sel" id="aggSel"><option value="sum">求和</option><option value="avg">平均</option><option value="count">计数</option></select>
+        <button class="btn primary" id="runCustom">生成</button>
+      </div></div>
+      <div id="customOut"></div>`;
+  }
+
+  if (id === 'detail'){
+    const cols = P.cols;
+    const rows = P.body.slice(0, 200).map(r => cols.map(x => x.type === 'id' ? maskValue(x.name, r[x.idx]) : norm(r[x.idx])));
+    return crumb + `<div class="card">
+      <div class="card-h"><h2>数据明细</h2>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <span class="note">共 ${P.body.length} 行，展示前 200 行</span>
+          <input class="search" id="detailSearch" placeholder="搜索（自动跳过隐私字段）">
+        </div></div>
+      <div class="card-b table-wrap" id="detailWrap">${tableHTML(cols.map(x => x.name + (x.type === 'id' ? '（已脱敏）' : '')), rows)}</div></div>
+      <div class="foot">隐私字段不参与统计，仅脱敏展示；如需完整数据请回原系统查看。</div>`;
+  }
+
+  return crumb + '<div class="tip-muted">该模块暂无数据</div>';
+}
+
+/* ========================= 6. 后置绑定 ========================= */
+function bindCustom(){
+  const btn = document.getElementById('runCustom');
+  if (!btn) return;
+  const run = () => {
+    const P = S.profile;
+    const dim = P.cols[+document.getElementById('dimSel').value];
+    const met = P.cols[+document.getElementById('metSel').value];
+    const agg = document.getElementById('aggSel').value;
+    const map = {};
+    P.body.forEach(r => {
+      const k = norm(r[dim.idx]) || '未填写';
+      const m = map[k] = map[k] || {sum:0, cnt:0};
+      m.sum += toNum(r[met.idx]); m.cnt++;
+    });
+    const items = Object.entries(map).map(([k, v]) => ({key:k, v: agg === 'sum' ? v.sum : (agg === 'avg' ? v.sum / v.cnt : v.cnt)}))
+      .sort((a, b) => b.v - a.v);
+    const label = agg === 'sum' ? '合计' : (agg === 'avg' ? '均值' : '条数');
+    document.getElementById('customOut').innerHTML = `<div class="grid2">
+      <div class="card"><div class="card-h"><h2>${dim.name} × ${met.name}</h2><span class="note">${label}，前 12 名</span></div>
+        <div class="card-b">${hbars(items, x => x.v, n => fmt(n, 2), 12)}</div></div>
+      <div class="card"><div class="card-h"><h2>明细</h2><span class="note">共 ${items.length} 项</span></div>
+        <div class="card-b table-wrap">${tableHTML([dim.name, met.name + '（' + label + '）'], items.map(x => [x.key, fmt(x.v, 2)]))}</div></div>
+    </div>`;
+    animate();
+  };
+  btn.addEventListener('click', run);
+  run();
+}
+function bindDetailSearch(){
+  const inp = document.getElementById('detailSearch');
+  if (!inp) return;
+  inp.addEventListener('input', e => {
+    const kw = e.target.value.trim().toLowerCase();
+    const P = S.profile, cols = P.cols;
+    const rows = P.body.slice(0, 200)
+      .filter(r => !kw || r.some((v, i) => cols[i].type !== 'id' && norm(v).toLowerCase().includes(kw)))
+      .map(r => cols.map(x => x.type === 'id' ? maskValue(x.name, r[x.idx]) : norm(r[x.idx])));
+    document.getElementById('detailWrap').innerHTML = tableHTML(cols.map(x => x.name + (x.type === 'id' ? '（已脱敏）' : '')), rows);
+  });
+}
+
+/* ========================= 7. 装载 ========================= */
+function drawTrend(){
+  const acc = S.acc;
+  const keys = Object.keys(acc.byDay).sort();
+  const cv = document.getElementById('trendCv');
+  if (cv) drawLine(cv, keys, keys.map(k => acc.byDay[k].t), '#2f8fd8', keys.map(k => acc.byDay[k].rt));
+}
+
+function loadData(rows, name){
+  if (rows.length < 2) throw new Error('文件里只有表头或没有数据行。');
+  S = {profile: profile(rows), name};
+  computeAll();
+  buildNav();
+  document.getElementById('welcome').style.display = 'none';
+  document.getElementById('view').style.display = '';
+  document.getElementById('side').style.display = '';
+  document.getElementById('err').style.display = 'none';
+  document.getElementById('btnPrint').disabled = false;
+  document.getElementById('btnCsv').disabled = false;
+  const fm = document.getElementById('filemeta');
+  fm.style.display = '';
+  fm.innerHTML = `${name} ｜ ${fmt(S.profile.body.length)} 行 ｜ ${S.profile.cols.length} 列 ｜ ${S.profile.ids.length ? '隐私字段已脱敏' : '无隐私字段'}`;
+  go('overview');
+}
+
 function readFile(file){
   return new Promise((resolve, reject) => {
     const fr = new FileReader();
@@ -789,97 +875,68 @@ function readFile(file){
   });
 }
 
-function handleText(text, name){
-  try {
-    const rows = parseTable(text);
-    if (rows.length < 2) throw new Error('文件里只有表头或没有数据行，请检查导出内容。');
-    const header = rows[0].map(s => String(s).trim());
-    const {mapping} = mapColumns(header);
-    const title = name.replace(/\.(csv|tsv|txt)$/i, '') + ' 分析报表';
-    renderAll(computePayload(rows, header, mapping, title, name));
-    document.getElementById('err').style.display = 'none';
-  } catch (e){
+function onText(text, name){
+  try { loadData(parseTable(text), name); }
+  catch (e){
     const box = document.getElementById('err');
-    box.textContent = e.message;
-    box.style.display = '';
-    box.scrollIntoView({behavior: 'smooth', block: 'center'});
+    box.textContent = e.message; box.style.display = '';
+    box.scrollIntoView({behavior:'smooth', block:'center'});
   }
 }
 
-/* ========== 交互 ========== */
 const fileInput = document.getElementById('file');
 const drop = document.getElementById('drop');
 document.getElementById('btnFile').addEventListener('click', () => fileInput.click());
 drop.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  handleText(await readFile(f), f.name);
-  e.target.value = '';
+  const f = e.target.files[0]; if (!f) return;
+  onText(await readFile(f), f.name); e.target.value = '';
 });
-['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
-['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', async e => {
-  const f = e.dataTransfer.files[0];
-  if (!f) return;
-  handleText(await readFile(f), f.name);
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  onText(await readFile(f), f.name);
 });
 
 async function loadSample(path){
   try {
     const res = await fetch(path);
-    if (!res.ok) throw new Error('示例文件不存在，请确认 samples 目录已随项目一起部署。');
-    handleText(await res.text(), path.split('/').pop());
+    if (!res.ok) throw new Error('示例文件不存在');
+    onText(await res.text(), path.split('/').pop());
   } catch (e){
     const box = document.getElementById('err');
-    box.textContent = '加载示例失败：' + e.message;
-    box.style.display = '';
+    box.textContent = '加载示例失败：' + e.message; box.style.display = '';
   }
 }
-document.getElementById('btnSample').addEventListener('click', () => loadSample('samples/精简字段_示例.csv'));
+document.getElementById('btnSample').addEventListener('click', () => loadSample('samples/售票明细_示例.csv'));
 document.getElementById('btnSampleBig').addEventListener('click', () => loadSample('samples/售票明细_大数据_6000条.csv'));
+document.getElementById('btnSampleWage').addEventListener('click', () => loadSample('samples/售票明细_含工资实载率.csv'));
 
 document.getElementById('btnPrint').addEventListener('click', () => window.print());
 document.getElementById('btnCsv').addEventListener('click', () => {
-  if (!current) return;
-  const k = current.kpis;
-  const rows = [
-    ['指标', '数值'], ['售票张数', k.tickets], ['售票金额', k.amount], ['退票张数', k.refundTickets],
-    ['退票金额', k.refundAmount], ['客单价', k.avgPrice], ['退票率(%)', k.refundRate],
-    ['在营线路', k.lines], ['班次数', k.trips], ['驾驶员数', k.drivers], ['车辆数', k.vehicles], [],
-    ['日期', '售票张数', '售票金额'],
-  ];
-  current.daily.labels.forEach((lb, i) => rows.push([lb, current.daily.tickets[i], current.daily.amount[i]]));
-  if (current.driverTop) rows.push([], ['驾驶员', '售票张数', '售票金额', '班次数', '退票率(%)']);
-  current.driverTop.forEach(d => rows.push([d.name, d.tickets, d.amount, d.trips, d.refundRate]));
+  if (!S) return;
+  const acc = S.acc;
+  const rows = [['指标', '数值'], ['售票张数', S.kpi.tickets], ['售票金额', S.kpi.amount],
+    ['退票张数', S.kpi.refundT], ['退票金额', S.kpi.refundA],
+    ['客单价', S.kpi.avgPrice.toFixed(2)], ['退票率(%)', S.kpi.refundRate.toFixed(2)],
+    ['线路数', S.kpi.lines], ['驾驶员数', S.kpi.drivers], ['车辆数', S.kpi.vehicles],
+    ['平均实载率(%)', S.kpi.load.toFixed(1)], [], ['日期', '售票张数', '金额']];
+  Object.keys(acc.byDay).sort().forEach(d => rows.push([d, acc.byDay[d].t, acc.byDay[d].a.toFixed(2)]));
+  rows.push([], ['驾驶员', '张数', '金额', '退票率(%)']);
+  Object.entries(acc.byDriver).forEach(([k, v]) => rows.push([k, v.t, v.a.toFixed(2), v.t ? (v.rt / v.t * 100).toFixed(2) : 0]));
   const csv = rows.map(r => r.map(c => {
     const s = String(c == null ? '' : c);
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }).join(',')).join('\n');
-  const blob = new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'});
+  const blob = new Blob(['\ufeff' + csv], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = current.title + '_汇总.csv';
-  a.click();
+  a.href = URL.createObjectURL(blob); a.download = (S.name || '报表') + '_汇总.csv'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
 
-document.getElementById('search').addEventListener('input', e => {
-  if (current){
-    const cols = current.preview.cols;
-    const kw = e.target.value.trim().toLowerCase();
-    const rows = current.preview.rows.filter(r => !kw || r.join(' ').toLowerCase().includes(kw));
-    document.getElementById('tbody').innerHTML = rows.map(r =>
-      '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>'
-    ).join('') || '<tr><td colspan="' + cols.length + '" class="tip-muted" style="padding:18px">没有匹配的记录</td></tr>';
-  }
-});
-
 window.addEventListener('resize', () => {
-  if (!current) return;
-  drawTrend(document.getElementById('trendCv'), current.daily, '#2f8fd8', current.hasRefund && current.daily.refund.some(v => v > 0));
-  if (current.monthly && current.monthly.labels.length)
-    drawTrend(document.getElementById('monthlyCv'), current.monthly, '#5ec0c0', false);
+  if (curView === 'overview' || curView === 'trend') drawTrend();
 });
 </script>
 </body>
