@@ -103,6 +103,22 @@
   .ins.d30 b{color:var(--red);} .ins.d60 b{color:var(--amber);} .ins.d90 b{color:#4a5a6a;}
 
   .table-wrap{overflow:auto;max-height:520px;}
+  tbody tr:nth-child(even){background:#fbfcfe;}
+  tbody tr:hover{background:#f2f8ff;}
+  tbody td{font-variant-numeric:tabular-nums;}
+  .nav .ic{width:14px;height:14px;flex:0 0 auto;opacity:.62;}
+  .nav.on .ic,.nav:hover .ic{opacity:1;}
+  .kpi{transition:transform .18s,box-shadow .18s,border-color .18s;}
+  .kpi:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(31,80,130,.08);border-color:#cfe3f5;}
+  #loading{position:fixed;inset:0;z-index:200;display:none;place-items:center;background:rgba(244,247,250,.86);}
+  #loading .box{display:flex;flex-direction:column;align-items:center;gap:12px;color:#4a5a6a;font-size:13px;}
+  #loading .ring{width:34px;height:34px;border-radius:50%;border:3px solid #dbe6f0;border-top-color:var(--blue-2);animation:spin .9s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .field-badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:3px;background:#eef2f7;color:#5b6b7c;}
+  .field-badge.metric{background:#e8f4fd;color:#1683cf;}
+  .field-badge.dim{background:#e9f7ee;color:#2b9a53;}
+  .field-badge.id{background:#fdecea;color:#d1432f;}
+  .field-badge.date{background:#fdf1e3;color:#c9761f;}
   .search{height:30px;border:1px solid #d7dee6;border-radius:4px;padding:0 10px;font-size:13px;width:220px;}
   .search:focus{outline:none;border-color:var(--blue);}
   select.sel{height:30px;border:1px solid #d7dee6;border-radius:4px;padding:0 8px;font-size:13px;background:#fff;font-family:inherit;}
@@ -129,6 +145,8 @@
 </style>
 </head>
 <body>
+
+<div id="loading"><div class="box"><div class="ring"></div><div>正在解析数据…</div></div></div>
 
 <div class="top">
   <div class="logo"><span class="mk">客</span><span>客运数据分析系统<small>PASSENGER ANALYTICS</small></span></div>
@@ -438,7 +456,7 @@ function statusTag(st){
   return `<span class="tag ${cls}">${st}</span>`;
 }
 
-function drawLine(cv, labels, values, color, values2){
+function drawLine(cv, labels, values, color, values2, unit){
   if (!cv) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = cv.clientWidth, h = cv.clientHeight;
@@ -454,6 +472,10 @@ function drawLine(cv, labels, values, color, values2){
   const yAt = v => bottom - (bottom - top) * (v / maxV);
 
   ctx.font = '11px -apple-system,"Microsoft YaHei",sans-serif';
+  if (unit){
+    ctx.fillStyle = '#b0bac6'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(unit, left, 2);
+  }
   for (let i = 0; i <= 4; i++){
     const y = bottom - (bottom - top) * i / 4;
     ctx.strokeStyle = i === 0 ? '#e3e9f0' : '#f2f5f9';
@@ -534,14 +556,33 @@ function buildNav(){
   if (c.cHour) VIEWS.push({id:'hour', name:'时段分析', group:'分析'});
   if (c.cCompany) VIEWS.push({id:'company', name:'公司分析', group:'分析'});
   VIEWS.push({id:'custom', name:'自定义分析', group:'工具'});
+  VIEWS.push({id:'schema', name:'字段概览', group:'工具'});
   VIEWS.push({id:'detail', name:'数据明细', group:'工具'});
 
   const groups = {};
   VIEWS.forEach(v => { (groups[v.group] = groups[v.group] || []).push(v); });
+  const ICONS = {
+    overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    trend:'M3 17l6-6 4 4 8-8M15 7h6v6',
+    line:'M4 18V6M4 18h16M7 15l4-5 3 3 5-7',
+    driver:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6',
+    vehicle:'M4 16l1.5-5h13L20 16M4 16h16v3H4zM7 16v-2h10v2',
+    insurance:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
+    wage:'M4 7h16v10H4zM4 10h16M8 15h3',
+    load:'M4 18a8 8 0 1 1 16 0M12 12l4-3',
+    type:'M4 6h16M4 12h10M4 18h13',
+    hour:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+    company:'M4 20V6l6-3 6 3v14M7 9h2M7 13h2M7 17h2M15 9h3M15 13h3M15 17h3',
+    custom:'M5 12h14M12 5v14M7 7l10 10M17 7L7 17',
+    schema:'M4 5h16M4 10h16M4 15h10M4 20h7',
+    detail:'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5'
+  };
   let html = '';
   Object.keys(groups).forEach(g => {
     html += `<div class="grp">${g}</div>`;
-    groups[g].forEach(v => { html += `<div class="nav" data-v="${v.id}"><span class="dot"></span>${v.name}</div>`; });
+    groups[g].forEach(v => {
+      html += `<div class="nav" data-v="${v.id}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="${ICONS[v.id] || ICONS.overview}"/></svg>${v.name}</div>`;
+    });
   });
   const side = document.getElementById('side');
   side.innerHTML = html;
@@ -762,6 +803,32 @@ function render(id){
       </div>`;
   }
 
+  if (id === 'schema'){
+    const typeLabel = {date:'日期', number:'数值', ratio:'比率', text:'文本', id:'标识'};
+    const rows = P.cols.map(c => {
+      let role = '备注', cls = 'dim';
+      if (c.type === 'id'){ role = '隐私，不参与统计'; cls = 'id'; }
+      else if (c.type === 'date'){ role = '时间轴'; cls = 'date'; }
+      else if (P.metrics.includes(c)){ role = '指标（可汇总）'; cls = 'metric'; }
+      else if (P.dims.includes(c)){ role = '维度（可分组）'; cls = 'dim'; }
+      let nonEmpty = 0, example = '';
+      P.body.forEach(r => {
+        const v = norm(r[c.idx]);
+        if (v !== ''){ nonEmpty++; if (!example) example = v; }
+      });
+      const rate = P.body.length ? nonEmpty / P.body.length * 100 : 0;
+      if (c.type === 'id' && example) example = maskValue(c.name, example);
+      return [c.name, `<span class="field-badge ${cls}">${typeLabel[c.type] || '文本'}</span>`,
+        role, fmt(rate, 1) + '%', fmt(P.body.length - nonEmpty), example || '-'];
+    });
+    return crumb + `<div class="kpis">${kpiCard(fmt(P.cols.length), '个', '字段总数')}${kpiCard(fmt(P.metrics.length), '个', '可汇总指标')}${kpiCard(fmt(P.dims.length), '个', '可分组维度')}${kpiCard(fmt(P.ids.length), '个', '隐私字段', P.ids.length ? 'warn' : '')}</div>` +
+      `<div class="card"><div class="card-h"><h2>字段清单</h2><span class="note">系统根据表头与取值自动判定；隐私字段已打码展示</span></div>
+        <div class="card-b table-wrap">${tableHTML(['字段', '识别类型', '用途', '非空率', '缺失行', '示例值'], rows)}</div></div>
+      <div class="card"><div class="card-h"><h2>识别规则说明</h2></div><div class="card-b">
+        <div class="tip-muted">数值占比超过 80% 判为数值；含“率/比例/占比”或取值不超过 1.5 判为比率；表头含身份证、手机号、票号、订单号等判为标识并脱敏；日期列作为趋势轴；其余低重复文本作为可分组维度。</div>
+      </div></div>`;
+  }
+
   if (id === 'custom'){
     const dims = P.dims, metrics = P.metrics;
     if (!dims.length || !metrics.length){
@@ -840,7 +907,7 @@ function drawTrend(){
   const acc = S.acc;
   const keys = Object.keys(acc.byDay).sort();
   const cv = document.getElementById('trendCv');
-  if (cv) drawLine(cv, keys, keys.map(k => acc.byDay[k].t), '#2f8fd8', keys.map(k => acc.byDay[k].rt));
+  if (cv) drawLine(cv, keys, keys.map(k => acc.byDay[k].t), '#2f8fd8', keys.map(k => acc.byDay[k].rt), '单位：张');
 }
 
 function loadData(rows, name){
@@ -876,12 +943,16 @@ function readFile(file){
 }
 
 function onText(text, name){
-  try { loadData(parseTable(text), name); }
-  catch (e){
-    const box = document.getElementById('err');
-    box.textContent = e.message; box.style.display = '';
-    box.scrollIntoView({behavior:'smooth', block:'center'});
-  }
+  const loading = document.getElementById('loading');
+  loading.style.display = 'grid';
+  setTimeout(() => {
+    try { loadData(parseTable(text), name); }
+    catch (e){
+      const box = document.getElementById('err');
+      box.textContent = e.message; box.style.display = '';
+      box.scrollIntoView({behavior:'smooth', block:'center'});
+    } finally { loading.style.display = 'none'; }
+  }, 40);
 }
 
 const fileInput = document.getElementById('file');
