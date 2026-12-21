@@ -972,7 +972,7 @@ drop.addEventListener('drop', async e => {
 
 async function loadSample(path){
   try {
-    const res = await fetch(path);
+    const res = await fetch(path + '?t=' + Date.now(), {cache:'no-store'});
     if (!res.ok) throw new Error('示例文件不存在');
     onText(await res.text(), path.split('/').pop());
   } catch (e){
