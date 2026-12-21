@@ -13,27 +13,27 @@
   }
   *{margin:0;padding:0;box-sizing:border-box;}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
-    background:var(--bg);color:var(--ink);font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased;overflow:hidden;}
+    background:linear-gradient(180deg,#f5f8fb 0%,#eef3f8 100%);color:var(--ink);font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased;overflow:hidden;}
   button{font-family:inherit;cursor:pointer;border:none;background:none;}
 
-  .top{height:54px;display:flex;align-items:center;gap:14px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line);}
+  .top{height:56px;display:flex;align-items:center;gap:14px;padding:0 18px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(22,52,88,.04);position:relative;z-index:5;}
   .logo{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:.03em;color:#1e2c3c;}
   .logo .mk{width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#2f8fd8,#1b6fb8);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:700;}
   .logo small{display:block;font-size:10px;color:#9aa6b2;letter-spacing:.14em;font-weight:400;}
   .filemeta{font-size:12.5px;color:#8a95a3;margin-left:6px;}
   .top .acts{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
-  .btn{height:30px;padding:0 12px;border-radius:4px;border:1px solid #d7dee6;background:#fff;color:#4a5a6a;font-size:13px;transition:all .18s;}
-  .btn:hover{border-color:var(--blue);color:var(--blue);}
-  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;}
-  .btn.primary:hover{background:#15609e;color:#fff;}
+  .btn{height:30px;padding:0 13px;border-radius:6px;border:1px solid #d7dee6;background:#fff;color:#4a5a6a;font-size:13px;transition:all .18s;}
+  .btn:hover{border-color:var(--blue);color:var(--blue);background:#f7fbff;transform:translateY(-1px);}
+  .btn.primary{background:linear-gradient(180deg,#3092dc,#1b6fb8);border-color:#1b6fb8;color:#fff;box-shadow:0 2px 6px rgba(27,111,184,.22);}
+  .btn.primary:hover{background:linear-gradient(180deg,#2a84cb,#175f9e);color:#fff;}
   .btn[disabled]{opacity:.5;cursor:not-allowed;}
 
-  .app{display:flex;height:calc(100vh - 54px);}
-  .side{width:196px;background:var(--side);color:#b9c5d2;overflow-y:auto;flex:0 0 auto;padding-bottom:20px;}
-  .side .grp{padding:14px 16px 6px;font-size:11px;letter-spacing:.18em;color:#5e7288;}
-  .nav{display:flex;align-items:center;gap:9px;padding:10px 16px;font-size:13.5px;cursor:pointer;border-left:3px solid transparent;transition:background .18s,color .18s;}
-  .nav:hover{background:var(--side-2);color:#fff;}
-  .nav.on{background:#16202c;color:#fff;border-left-color:#4aa8ea;}
+  .app{display:flex;height:calc(100vh - 56px);}
+  .side{width:196px;background:linear-gradient(180deg,#1b2634 0%,#22314a 100%);color:#b9c5d2;overflow-y:auto;flex:0 0 auto;padding:6px 0 20px;}
+  .side .grp{padding:16px 20px 6px;font-size:10.5px;letter-spacing:.2em;color:#5c7187;}
+  .nav{display:flex;align-items:center;gap:9px;margin:1px 10px;padding:9px 10px;font-size:13.5px;cursor:pointer;border-radius:6px;transition:background .18s,color .18s;}
+  .nav:hover{background:rgba(255,255,255,.07);color:#fff;}
+  .nav.on{background:linear-gradient(90deg,rgba(74,168,234,.24),rgba(74,168,234,.06));color:#fff;box-shadow:inset 2px 0 0 #4aa8ea;}
   .nav .dot{width:6px;height:6px;border-radius:50%;background:#4a5f78;}
   .nav.on .dot{background:#4aa8ea;}
   .main{flex:1;overflow-y:auto;padding:18px 20px 40px;min-width:0;}
@@ -41,7 +41,7 @@
   .crumb b{color:#3c4a59;font-weight:600;}
 
   .welcome{max-width:900px;margin:6vh auto 0;text-align:center;}
-  .drop{border:1.5px dashed #c8d6e4;border-radius:10px;padding:54px 24px;background:linear-gradient(180deg,#fbfdff,#f6f9fc);cursor:pointer;transition:.2s;}
+  .drop{border:1.5px dashed #c8d6e4;border-radius:12px;padding:54px 24px;background:linear-gradient(180deg,#fbfdff,#f4f9fe);cursor:pointer;transition:.2s;}
   .drop:hover,.drop.over{border-color:var(--blue-2);background:#f0f8ff;}
   .drop b{display:block;font-size:17px;color:#2c3e4f;margin-bottom:8px;}
   .drop span{font-size:13px;color:var(--muted);}
@@ -54,17 +54,18 @@
   .err{max-width:900px;margin:0 auto 14px;background:#fdf1ef;border:1px solid #f3cfc8;color:#b4371f;border-radius:6px;padding:12px 16px;font-size:13px;display:none;}
 
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;}
-  .kpi{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 14px;position:relative;overflow:hidden;}
-  .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue-2);}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:8px;padding:13px 15px;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(22,52,88,.04);}
+  .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#5fb0e8,#2f8fd8);}
   .kpi b{display:block;font-size:19px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;}
   .kpi b small{font-size:12px;color:#93a1ae;font-weight:400;margin-left:2px;}
   .kpi span{display:block;margin-top:3px;font-size:12.5px;color:var(--muted);}
   .kpi.warn::before{background:var(--amber);} .kpi.warn b{color:var(--amber);}
   .kpi.bad::before{background:var(--red);} .kpi.bad b{color:var(--red);}
 
-  .card{background:#fff;border:1px solid var(--line);border-radius:6px;margin-bottom:14px;}
-  .card-h{display:flex;align-items:center;justify-content:space-between;padding:12px 15px;border-bottom:1px solid #f1f4f8;gap:12px;flex-wrap:wrap;}
-  .card-h h2{font-size:14.5px;font-weight:600;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:14px;box-shadow:0 1px 3px rgba(22,52,88,.035);}
+  .card-h{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid #f1f4f8;gap:12px;flex-wrap:wrap;}
+  .card-h h2{font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px;}
+  .card-h h2::before{content:"";width:3px;height:14px;border-radius:2px;background:linear-gradient(180deg,#5fb0e8,#2f8fd8);}
   .card-h .note{font-size:12px;color:var(--muted);}
   .card-b{padding:15px;}
   .grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;}
@@ -154,8 +155,6 @@
   <div class="acts">
     <button class="btn" id="btnFile">换一份数据</button>
     <button class="btn" id="btnSample">示例数据</button>
-    <button class="btn" id="btnSampleBig">6000 行示例</button>
-    <button class="btn" id="btnSampleWage">含工资/实载率示例</button>
     <button class="btn" id="btnPrint" disabled>打印 / PDF</button>
     <button class="btn primary" id="btnCsv" disabled>导出汇总</button>
   </div>
@@ -174,10 +173,10 @@
         <div><b>日期 / 线路</b><span>决定趋势与线路分析</span></div>
         <div><b>售票张数 / 金额</b><span>核心指标</span></div>
         <div><b>驾驶员 / 车牌</b><span>生成人员与车辆门户</span></div>
-        <div><b>工资 / 实载率</b><span>有多少算多少，自动出菜单</span></div>
+        <div><b>旅客姓名 / 手机 / 身份证</b><span>自动脱敏，不参与统计</span></div>
       </div>
-      <div class="hint">没有现成数据？点右上角「示例数据」或「含工资/实载率示例」。<br>
-        数据只在浏览器本地解析，不上传；身份证、手机号等字段一律脱敏展示。</div>
+      <div class="hint">没有现成数据？点右上角「示例数据」，里面含旅客、驾驶员、车辆、保险、工资、实载率完整字段。<br>
+        数据只在浏览器本地解析，不上传；姓名、手机号、身份证号等字段一律脱敏展示。</div>
     </div>
     <div id="view" style="display:none"></div>
   </main>
@@ -188,7 +187,7 @@
 
 <script>
 /* ========================= 1. 解析与字段识别 ========================= */
-const ID_PATTERN = /身份证|证件号|手机|电话|联系方式|银行卡|卡号|账号|票号|订单号|流水号|邮箱|住址|idcard|phone|mobile|email|order|ticket_no|card_no/i;
+const ID_PATTERN = /身份证|证件号|手机|电话|联系方式|银行卡|卡号|账号|票号|订单号|流水号|邮箱|住址|旅客姓名|乘客姓名|旅客|乘客|购票人|联系人|idcard|phone|mobile|email|order|ticket_no|card_no/i;
 const DATE_PATTERN = /^\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}/;
 const RATIO_HINT = /率|比例|占比/;
 
@@ -368,7 +367,7 @@ function computeAll(){
       acc.byCompany[comp] = acc.byCompany[comp] || {t:0, a:0, rt:0};
       acc.byCompany[comp].t += t; acc.byCompany[comp].a += a; acc.byCompany[comp].rt += rt;
     }
-    if (cSeats && t > 0){
+    if (cSeats && !cLoad && t > 0){
       const st = num(r, cSeats);
       if (st > 0){ acc.loadSum += Math.min(t / st, 1); acc.loadCnt++; }
     }
@@ -981,8 +980,6 @@ async function loadSample(path){
   }
 }
 document.getElementById('btnSample').addEventListener('click', () => loadSample('samples/售票明细_示例.csv'));
-document.getElementById('btnSampleBig').addEventListener('click', () => loadSample('samples/售票明细_大数据_6000条.csv'));
-document.getElementById('btnSampleWage').addEventListener('click', () => loadSample('samples/售票明细_含工资实载率.csv'));
 
 document.getElementById('btnPrint').addEventListener('click', () => window.print());
 document.getElementById('btnCsv').addEventListener('click', () => {
